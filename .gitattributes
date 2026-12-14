@@ -1,0 +1,13 @@
+# Store and check out text files with LF line endings on every OS
+* text=auto eol=lf
+
+# Count JSON and YAML in GitHub's language bar (data formats are skipped by default)
+*.yml  linguist-detectable
+*.yaml linguist-detectable
+
+# Don't count jupyter notebooks because they dominate the count.
+*.ipynb linguist-detectable=false
+
+# Lock files: leave out of the language bar and collapse in pull request diffs
+uv.lock           linguist-generated
+package-lock.json linguist-generated
