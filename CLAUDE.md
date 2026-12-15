@@ -7,7 +7,7 @@ call-contract is a Python library that describes an external API call as one cla
 ## 1. Where things are
 
 - **The design is in [docs/architecture.md](docs/architecture.md), and the reasons for it are in [docs/decisions_log.md](docs/decisions_log.md).** Read the sections that apply before building or changing anything. The design doc is the source of truth.
-- **The code is still the uv template.** `src/call_contract/__init__.py` and `tests/test_main.py` are placeholders. The planned module layout is in architecture.md §9.
+- **The code is still the uv template.** `src/call_contract/__init__.py` and `tests/test_main.py` are placeholders. The planned module layout is in architecture.md §12.
 
 ## 2. Rules
 
