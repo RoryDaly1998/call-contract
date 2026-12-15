@@ -54,8 +54,7 @@ HTTP clients see a 200 and treat it as success, so each caller re-checks the bod
 | **Error form** | An `ErrorForm` subclass: a pydantic model of a response that means the call failed |
 | **Default error form** | An error form for a common status code, defined on `Contract` and inherited by every contract, tried after the contract's own error forms |
 | **Form** | Any of these three models. Where this document talks about matching a response, "form" means the success and error forms |
-| **Status field, header field** | A form field marked `Status()` or `Header()`, which reads its value from the response's status code or a header instead of the body |
-| **Marker** | A library object inside `Annotated` that says where a field's value comes from or goes: `Status()`, `Header()`, `Path()`, `Query()` or `Body()`. `AnyItem()` adds a matching rule instead |
+| **Marker** | A library object inside `Annotated` that says where a field's value comes from or goes: `Status()`, `Header()`, `Path()`, `Query()` or `Body()`. A marked field is named after its marker, such as a status field or a header field. `AnyItem()` adds a matching rule instead |
 | **Shape** | The type of a JSON object or array nested inside a body, usually a `TypedDict` (§6.8) |
 | **Client** | The object that runs a contract: check, send, match, return or raise |
 | **Unexpected response** | A response that matches neither the success form nor any error form. It raises `UnexpectedResponse` by default |
@@ -90,10 +89,11 @@ info = client.call(FilesInfo.Request(file=file_id))    # typed as FilesInfo.Ok
 ```
 
 - **`Request` describes what you send and names the possible results.** Its fields are the request body, unless marked to go in the URL or headers (§5). Its base, `RequestForm[success form, error forms]`, comes from the library and lists the forms the response can match. The error forms can be left out, `RequestForm[Ok]`, for a call that relies on the default error forms alone ([decision 4](decisions_log.md)). The type checker reads that list to know what a call returns (§11). When a response comes back, the client checks it against each form in that list in turn, in the order of §7, until one fits. That is how it decides whether the response is the success or one of the errors. The forms must be defined before `Request`, either above it in the contract or outside the contract.
+- **You pass only the request to a call,** as in `client.call(FilesInfo.Request(...))`. When a contract is defined, `Contract` records on its `Request` class which contract it belongs to, so the client can look up the method, URL and other settings from there.
 - **Each form says what it is.** The success form subclasses `SuccessForm` and each error form subclasses `ErrorForm`, so a reader can tell them apart at a glance ([decision 12](decisions_log.md)). Both are pydantic models, and each adds the raw response as `raw_response` (§6.4).
 - **A form's fields decide whether it matches.** `error: Literal["file_not_found"]` both describes the field and rejects any other value, so `FileNotFound` matches only that error. Fields can also read the status code and headers, so everything that identifies a response is written the same way, as fields (§6.1).
-- **The contract holds no logic.** It only describes the call. `Contract` checks it when the class is defined, so a broken contract fails at import, not on its first call. §10.1 lists every check. It also links `Request` back to its contract, so the client can find the method and URL from a request alone.
-- **Shared error forms are defined once, outside any contract.** An API's common errors, such as Slack's general failure, are defined once and then listed in the `RequestForm[...]` of every contract that can return them, after that contract's specific forms: `RequestForm[Ok, FileNotFound | SlackError]`. A shared form is not inherited from a base contract: a contract whose request does not include it does not recognise that error, and such a response raises `UnexpectedResponse`. To include it without repeating it in every contract, an API can define its own request base (§4.2).
+- **The contract holds no logic.** It only describes the call. `Contract` checks it when the class is defined, so a broken contract fails at import, not on its first call. §10.1 lists every check.
+- **Shared error forms are defined once, outside any contract.** An API's common errors, such as Slack's general failure, are defined once and then listed in the `RequestForm[...]` of every contract that can return them: `RequestForm[Ok, FileNotFound | SlackError]`. The library does not enforce an order, but we recommend listing shared forms last. Forms are tried in the order listed, and a shared form is usually wider, so if `SlackError` came first it would also match a "file not found" response, and `FileNotFound` would never be reached. A shared form is not inherited from a base contract: a contract whose request does not include it does not recognise that error, and such a response raises `UnexpectedResponse`. To include it without repeating it in every contract, an API can define its own request base (§4.2).
 
 ```python
 class SlackError(ErrorForm):
@@ -102,11 +102,27 @@ class SlackError(ErrorForm):
 ```
 
 - **Specific forms don't narrow shared ones by inheritance.** `FileNotFound` repeats `ok` and `error` instead of subclassing `SlackError` and narrowing `error: str` to a literal. pyright and ty reject narrowing an inherited field's type, because pydantic fields can be reassigned. A base class can still share fields that subclasses leave unchanged.
-- **Shared settings go on a base contract.** Settings common to an API's contracts, such as the encoding, go on an intermediate class: `class SlackContract(Contract): encoding = "form"`. They are ordinary class attributes, so a contract that sets one itself, such as `encoding = "json"`, overrides it for that contract only. A setting cannot be changed for a single call: a call that needs a different setting needs its own contract.
+- **Shared settings go on a base contract.** Settings common to an API's contracts, such as the encoding, go on an intermediate class marked `base=True` ([decision 47](decisions_log.md)). The mark says that the class only holds shared settings and is not a call itself, so it needs no `method`, `url` or `Request` (§4.1). Settings are ordinary class attributes, so a contract that sets one itself, such as `encoding = "json"`, overrides it for that contract only. A setting cannot be changed for a single call: a call that needs a different setting needs its own contract.
+
+```python
+class SlackContract(Contract, base=True):
+    encoding = "form"
+
+class FilesInfo(SlackContract):          # sends a form body, inherited from SlackContract
+    method = "POST"
+    url = "https://slack.com/api/files.info"
+    ...                                  # the forms and Request, as above
+
+class ChatPostMessage(SlackContract):
+    method = "POST"
+    url = "https://slack.com/api/chat.postMessage"
+    encoding = "json"                    # sends a JSON body, for this contract only
+    ...
+```
 
 ### 4.1 Contract settings
 
-`Contract` checks the required settings when the class is defined (§10.1). A setting inherited from a base contract counts as set.
+`Contract` checks the required settings when the class is defined (§10.1). A setting inherited from a base contract counts as set. A class marked `base=True` skips this check. `base` defaults to `False` and is not inherited, so the contracts below a base contract are checked as usual.
 
 | Attribute | Required | If left out |
 |---|---|---|
@@ -152,7 +168,7 @@ class FilesInfo(SlackContract):
 ```
 
 - **It is plain Python generics.** `SlackRequestForm[Ok, FileNotFound]` stands for `RequestForm[Ok, FileNotFound | SlackError]`, and type checkers substitute it the same way, so `try_call`'s return type still names `SlackError`. pydantic does not carry the substitution through the subclass: it records `SlackRequestForm[Ok, FileNotFound]` and `RequestForm[S, E | SlackError]` separately (checked on pydantic 2.14.4). So the client substitutes the parameters itself when it reads a request's forms, and drops `Never` from the result, so that `SlackRequestForm[Ok]` comes out as `SlackError` alone.
-- **The shared errors come last.** `E | SlackError` puts them after the contract's own forms, which is the order §7 needs, since a shared form is usually the more general one.
+- **The shared errors come last.** `E | SlackError` puts them after the contract's own forms, which is the order we recommend (§7), since a shared form is usually the more general one.
 - **It is optional and can be mixed.** Contracts of the same API can use `RequestForm` directly, for example a call that cannot return the shared error.
 - **The cost is visibility.** The shared errors no longer appear in each contract, only in the base's definition, so the base's name should say what it adds.
 
@@ -346,6 +362,14 @@ Status and header fields are ordinary pydantic fields, so they match the way bod
 | A header that may be absent | `retry_after: Annotated[str \| None, Header()] = None` |
 | A header with a given value | `content_type: Annotated[str, Header(), Field(pattern=r"^text/html")]` |
 
+- **A success form matches only a 2xx status, unless it pins its own** ([decision 6](decisions_log.md)). Some calls succeed with another status, such as a 304 Not Modified. A status field typed as a `Literal` replaces the 2xx rule, and the form then matches only the codes it lists:
+
+  ```python
+  class NotModified(SuccessForm):
+      status_code: Annotated[Literal[304], Status()]    # matches only a 304
+  ```
+
+  To accept a 200 as well, list both: `Literal[200, 304]`. A status field of any other type, such as an `int` or a range, keeps the 2xx rule. Otherwise a form that only wanted to read the status code would also accept a 500.
 - **Header names.** Python names cannot contain hyphens, so `Header()` with no name takes the field's name and turns each underscore into a hyphen: `retry_after` reads `retry-after`, and `x_request_id` reads `x-request-id`. That is the only change made. To call the attribute something else, give the header's name: `reset_at: Annotated[int, Header("x-ratelimit-reset")]`. Header names are matched case-insensitively.
 - **Header values are text, converted to the field's type**, as pydantic converts any value in lax mode. They are converted even on a form set to `strict=True`, where body values are not, because a header can never arrive as anything but text.
 - **Match values with a pattern, not a `Literal`.** Header values often carry more than the part that matters (`text/html; charset=utf-8`), so an exact `Literal` would rarely match.
@@ -395,7 +419,7 @@ Defaults are tried only after the contract's own error forms (§7.2), so a contr
 - **Override one** by defining a nested class with the same name in a contract, or in a base contract so that every contract of one API gets it. The override must subclass `StatusError` (§11). It should declare its own status field, since without one it matches every status code; like any form that is too loose, that is the contract's bug, and the library does not check for it. It can add body and header fields:
 
   ```python
-  class SlackContract(Contract):
+  class SlackContract(Contract, base=True):
       encoding = "form"
 
       class TooManyRequests(StatusError):
@@ -480,6 +504,7 @@ class Done(SuccessForm):
     pass
 ```
 
+- **The name `Done` is only an example.** The library gives it no special meaning, so call the form whatever suits the call, such as `Deleted`. What matters is that it has no fields.
 - **It matches any 2xx response**, whatever its body, because it has no fields that could fail (§7.1).
 - **It still carries `raw_response`**, so code can read the status code and headers.
 - **A value that must be there goes in a field.** A call that needs a header of an empty response, such as a `location` header on a 201, adds a header field, so the value is typed and required:
@@ -658,7 +683,7 @@ class GraphQLNotFound(ErrorForm):
     errors: Annotated[list[GraphQLError], AnyItem(NotFoundEntry)]
 ```
 
-The field is a `list[GraphQLError]`, and `AnyItem(NotFoundEntry)` adds that at least one item must also match `NotFoundEntry`. If none does, the field fails, and with it the form. `AnyItem` checks the items as they arrived, before the list is validated, because validating them as `GraphQLError` first would drop the `extensions` key it needs (checked on pydantic 2.14.4). The validated value is still a `list[GraphQLError]`, so keys that only `NotFoundEntry` names are not kept. To read them, name them in the list's item type too.
+Every item must match `GraphQLError`, and at least one must also match `NotFoundEntry`. If none does, the form does not match. `AnyItem` only checks the list and does not change its type, so each item keeps only the keys `GraphQLError` names. To read `extensions` in your code, add it to `GraphQLError` too, as an optional key. `AnyItem` runs before pydantic validates the list, because validation drops the keys `GraphQLError` does not name, and `AnyItem` needs them (checked on pydantic 2.14.4).
 
 **Items of several kinds.** Sometimes one list holds different kinds of object. Here, a "created" event has a `name` but a "deleted" event does not, and each item's `type` says which kind it is:
 
@@ -715,12 +740,12 @@ A form is validated against one input built from the response: each status and h
 
 The client then decides what the response is, always in this order, and the first rule that matches wins. The order never changes and cannot be configured ([decision 6](decisions_log.md)).
 
-1. **Success first.** If the status is 2xx and the body validates against the success form, the response is a success. A loose success form can swallow errors: if `FilesInfo.Ok` did not pin `ok: Literal[True]`, an `ok: false` body could validate as a success. Describing the success form precisely is the contract author's job.
+1. **Success first.** If the status is one the success form can match, and the response validates against the form, it is a success. That means any 2xx status, unless the form pins its own (§6.1). A loose success form can swallow errors: if `FilesInfo.Ok` did not pin `ok: Literal[True]`, an `ok: false` body could validate as a success. Describing the success form precisely is the contract author's job.
 2. **The contract's own error forms, in the order `RequestForm` lists them.** An error form matches when all its fields validate: its status and header fields against the status code and headers, and the rest against the body. List specific forms before general ones: `FileNotFound | SlackError`, not the reverse, or `SlackError` would match first.
 3. **Default error forms**, unless the contract sets `default_errors = False` (§6.2). Each matches one status code, so their order among themselves does not matter. A default that the contract or a base contract overrides is tried in its overridden form.
 4. **Otherwise, unexpected.** The client raises `UnexpectedResponse`, an exception carrying the raw response as `raw_response`, like every form (§6.4), and the reason each form failed as `mismatches` (§10.3), so you can see what arrived and why nothing matched. A contract should describe every response the caller expects, so a response that matches no form is treated as a gap in the contract, not as a result ([decision 14](decisions_log.md)). Only `try_call` with `allow_unexpected=True` returns it instead (§9).
 
-A form with no status field matches any status code its other fields accept. Most error forms need none: Slack's errors are told apart by the body alone, and a GraphQL error form whose model requires a non-empty `errors` list matches whatever the status.
+An error form with no status field can match any status code. Most error forms need none: Slack's errors are told apart by the body alone, and a GraphQL error form whose model requires a non-empty `errors` list matches whatever the status.
 
 ## 8. Credentials
 
@@ -875,10 +900,10 @@ This section gathers every error call-contract raises, and the unhappy paths it 
 
 `Contract` checks each contract when its class is defined, so a broken contract fails when its module is imported, not on its first call. Each check raises `ContractError`, a subclass of `TypeError`, with a message that names the contract, says what is wrong and how to fix it ([decision 46](decisions_log.md)). Code that catches `TypeError` still catches it. The checks:
 
-- **Required settings:** `method`, `url` and `Request` exist, set on the contract or inherited from a base contract (§4.1).
+- **Required settings:** `method`, `url` and `Request` exist, set on the contract or inherited from a base contract. A class marked `base=True` skips this check (§4.1).
 - **Bases:** `Request` subclasses `RequestForm`, the success form subclasses `SuccessForm`, and each error form subclasses `ErrorForm` (§4). `RequestForm[None, ...]` fails with a message pointing to a success form with no fields (§6.5).
 - **Default error forms:** a nested class named like a default error form is an override, and must subclass `StatusError` (§6.2). The message says the name is reserved, and suggests renaming a form that is not meant as an override.
-- **Path fields:** every `{placeholder}` in `url` has exactly one path field, and every path field a placeholder (§5.1).
+- **Path fields:** every `{placeholder}` in `url` has exactly one path field, and every path field a placeholder (§5.1). A class marked `base=True` skips this check too, since its `url` and `Request` may be set further down.
 - **Markers on the right side** ([decision 41](decisions_log.md)): `Status()` only on success and error forms; `Path()` and `Query()` only on request forms; `Header()` and `Body()` on any form; and none of these five inside a nested shape (§6.1). `AnyItem()` is not limited: it works at any depth (§6.8.2).
 - **`Body()`:** a form with a `Body()` field has no other body fields, and a request form with one uses `encoding = "json"` (§6.7).
 - **`Null`:** only JSON body fields may include it, not form-encoded body fields or path, query and header fields (§5.4).
@@ -912,7 +937,7 @@ unexpected.mismatches
 ```
 
 - **`mismatches` maps each form tried to pydantic's `ValidationError` for it,** in the order the forms were tried (§7.2). Each error lists every failure with where it was, what was wrong and the value that failed.
-- **Forms whose status field rejected the status are left out,** whatever else failed. Such a form is not listed, so the default error forms for other codes do not crowd out the useful entries. The success form is not listed when the status is not 2xx, since it was not tried.
+- **Forms whose status field rejected the status are left out,** whatever else failed. Such a form is not listed, so the default error forms for other codes do not crowd out the useful entries. The success form is not listed when the status is not one it can match (§6.1), since it was not tried.
 
 **What the message shows.** By default, an `UnexpectedResponse`'s message holds the request's method and URL, the response's status, and for each form in `mismatches` the top-level fields that failed, with pydantic's error code:
 
