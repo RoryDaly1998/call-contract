@@ -8,7 +8,7 @@ Decisions, with the alternatives considered, are recorded in [decisions_log.md](
 
 call-contract describes an external API call as one class, its **contract**: the request it sends, the success responses it expects, and every error form the API can return, including errors that arrive inside a 200 response.
 
-A client checks the request against the contract, sends it through an httpx2 client you provide, checks the response against the contract, and gives back either the typed success or the typed error form that matched. You choose whether error forms are raised or returned.
+A request is checked against the contract when you build it. A client then sends it through an httpx2 client you provide, checks the response against the contract, and gives back either the typed success or the typed error form that matched. You choose whether error forms are raised or returned.
 
 A contract is meant to describe every response you expect. A response that matches none of its forms is a gap in the contract, so it raises by default (§10.3.2).
 
@@ -41,7 +41,7 @@ HTTP clients see a 200 and treat it as success, so each caller re-checks the bod
 - **Streaming responses.** Newline-delimited JSON and server-sent events arrive as many messages, which does not fit a contract describing one request and one response.
 - **Transports other than HTTP.** The matching core is kept free of HTTP types so that one could be added later, JSON-RPC over stdio or WebSockets being the likeliest (§12.1).
 - **Generating contracts.** Writing contract source files from a JSON Schema or OpenAPI document, or from sample responses, is planned for later (§13).
-- **Paging, retries and logging.** They differ for every API and every place the code runs, so they stay in your code. httpx2 already provides default headers and `event_hooks` for logging.
+- **Paging, retries and logging.** They differ for every API and every place the code runs, so they stay in your code. §5.5 shows how we recommend calling a paged API. httpx2 already provides default headers and `event_hooks` for logging.
 - **Credentials.** See §8.
 
 ## 3. Terms
@@ -54,10 +54,10 @@ HTTP clients see a 200 and treat it as success, so each caller re-checks the bod
 | **Success form** | A `SuccessForm` subclass: the pydantic model of a response that means the call worked. A contract may have multiple |
 | **Error form** | An `ErrorForm` subclass: a pydantic model of a response that means the call failed. A contract may have multiple |
 | **Default error form** | An error form for a common status code, supplied by the library and tried after the contract's own error forms |
-| **Form** | Any of these three models. Where this document talks about matching a response, "form" means the success and error forms |
+| **Form** | A request, success or error form. Where this document talks about matching a response, "form" means the success and error forms |
 | **Marker** | A library object inside `Annotated` that says where a field's value comes from or goes: `Status()`, `Header()`, `Path()`, `Query()` or `Body()`. A marked field is named after its marker, such as a status field or a header field. `AnyItem()` adds a matching rule instead |
 | **Shape** | The type of a JSON object or array nested inside a body, usually a `TypedDict` (§6.8) |
-| **Client** | The object that runs a contract: check, send, match, return or raise |
+| **Client** | The object that runs a contract: it sends the request, matches the response, and returns or raises the result |
 | **Unexpected response** | A response that matches no success form and no error form. It raises `UnexpectedResponse` by default |
 
 ## 4. Contracts
@@ -195,6 +195,8 @@ class InviteUser(SlackContract):
 
 An error without `needed` does not fit `MissingScope`, so it matches `SlackError`. To leave the shared error out of a call completely, use `RequestForm[Ok, MissingScope]` instead. The same response then raises `UnexpectedResponse`, unless a default error form matches its status code (§6.2).
 
+A `MissingScope` is also a `SlackError`, because it subclasses it. In a `match`, put `case InviteUser.MissingScope():` before `case SlackError():`, or the shared case takes both.
+
 ### 4.3 Required and optional fields
 
 Every field of a form, request, success or error, is either required or optional. pydantic's rules apply unchanged:
@@ -225,7 +227,8 @@ FilesInfo.Request(file_id="F1")       # sends {"fileId": "F1"}
 ```
 
 - **Write the alias inside `Annotated`, not after an `=`.** With `file_id: str = Field(alias="fileId")`, the request works when it runs, but pyright and mypy reject `Request(file_id=...)`, because they read the alias and expect `fileId`. They do not read an alias inside `Annotated`, so they expect the field's name (checked on pyright 1.1.414, mypy 2.4.1 and ty 1.4.0).
-- **Request forms are built with the field's name and sent with the alias.** `RequestForm` sets pydantic's `validate_by_name=True` and `serialize_by_alias=True` (checked on pydantic 2.14.4). Without them, pydantic would accept only `fileId` when the request is built, and send `file_id`. They are always on, not a switch the library offers. A request form that changes them in its own config gets the behaviour it asked for.
+- **Request forms are built with the field's name and sent with the alias.** `RequestForm` sets pydantic's `validate_by_name=True`, and the client serialises the request with `by_alias=True`. Without them, pydantic would accept only `fileId` when the request is built, and send `file_id` (checked on pydantic 2.14.4). Neither is a switch the library offers.
+- **The alias is sent at every depth,** so an alias inside a nested shape (§6.8) works too. A nested `TypedDict` can be built with either name. A nested `BaseModel` follows its own settings, so to build it with the field's name, set `validate_by_name=True` on that model (checked on pydantic 2.14.4).
 - **Response forms read the key the alias names,** as pydantic does by default. A response form built by hand, as in a test, must also be given the alias. Type checkers expect the field's name there, so we recommend testing through `MockTransport` instead (§9.4).
 - **pydantic's alias generators work the same way.** Instead of an alias on every field, a form can set `alias_generator=to_camel` in its config, and pydantic gives every field a camelCase alias (checked on pydantic 2.14.4).
 - **Path, query and header fields take their name from their marker first.** A name given to the marker, `Query("page[size]")`, comes first, then the field's alias, then the field's own name (§5.1, §5.2).
@@ -235,7 +238,7 @@ FilesInfo.Request(file_id="F1")       # sends {"fileId": "F1"}
 The fields can come from any pydantic model, and call-contract does not care where it comes from ([decision 3](decisions_log.md)). A model generated from JSON Schema or OpenAPI becomes a success, error or request form by inheriting from both the generated model and the library's base class:
 
 ```python
-class FilesInfo(Contract):
+class FilesInfo(SlackContract):
     method = "POST"
     url = "https://slack.com/api/files.info"
 
@@ -258,7 +261,7 @@ class Ok(FileInfoSuccess, SuccessForm):
 Subclass external models like this rather than aliasing them inside the contract (`Ok = FileInfoSuccess`): an alias is not a `SuccessForm`, and mypy does not accept a class attribute as a type.
 
 - **The external model must be a pydantic v2 `BaseModel`.** A dataclass, a `TypedDict` or a pydantic v1 model cannot be inherited from like this. A `TypedDict` can still be the type of a field (§6.8).
-- **Its settings come with it.** If a generator set `extra="forbid"`, a response form rejects fields it does not name. On a request form, the settings `RequestForm` makes itself win: `extra`, `hide_input_in_errors`, `validate_by_name` and `serialize_by_alias`. To change one, set it on the form's own class statement (checked on pydantic 2.14.4).
+- **Its settings come with it.** If a generator set `extra="forbid"`, a response form rejects fields it does not name. On a request form, the settings `RequestForm` makes itself win: `extra`, `frozen`, `hide_input_in_errors` and `validate_by_name`. To change one, set it on the form's own class statement (checked on pydantic 2.14.4).
 - **Generated models are often too loose to match on.** Generators tend to write `ok: bool` rather than `ok: Literal[True]`, and a loose success form can swallow errors (§7.2). The fields that decide matching need checking. They cannot be tightened in the subclass, because type checkers reject narrowing an inherited field's type (§4), so tighten them in the generator's settings or in the model itself.
 
 ## 5. Requests
@@ -273,7 +276,7 @@ A request form's fields are the body, unless a marker sends them somewhere else:
 ListOrders.Request(user_id=42, limitt=5)    # ValidationError: limitt, Extra inputs are not permitted
 ```
 
-`RequestForm` does this by setting pydantic's `extra="forbid"` as its default. A form can change it on the class statement: `class Request(RequestForm[Ok], extra="allow")` accepts unknown fields and sends them in the body, and `extra="ignore"` drops them. Response forms drop unknown fields by default instead (§6.6), because an API can add a field to its responses at any time.
+`RequestForm` does this by setting pydantic's `extra="forbid"` as its default. A form can change it on the class statement: `class Request(RequestForm[Ok], extra="allow")` accepts unknown fields and sends them in the body, and `extra="ignore"` drops them. A nested `TypedDict` follows the form's setting, but a nested `BaseModel` uses its own (§6.8.3). Response forms drop unknown fields by default instead (§6.6), because an API can add a field to its responses at any time.
 
 ### 5.1 Path and query parameters
 
@@ -299,7 +302,7 @@ ListOrders.Request(user_id=42, limit=50)
 - **Path fields match placeholders by name.** `Path()` fills the placeholder named like the field, and `Path("id")` names another. Every placeholder needs exactly one path field and every path field a placeholder. `Contract` checks this when the class is defined, because a contract that cannot build its URL is malformed ([decision 25](decisions_log.md) leaves only loose forms to the author).
 - **A path field cannot be `None`.** Other fields left as `None` are not sent (§5.4), but a placeholder cannot be left out of the URL. `Contract` rejects a path field whose type allows `None`, such as `Annotated[int | None, Path()]`. A default value is fine.
 - **Path values are encoded,** so `"a/b"` is sent as `a%2Fb` and stays one part of the path.
-- **Path values of `.` and `..` change the URL.** httpx2 reads them as "this folder" and "the folder above", and resolves them before sending. With `url = "/projects/{id}/files/{name}"`, a `name` of `..` calls `/projects/p1` (checked on httpx2 2.18.1). call-contract does not reject these values ([decision 28](decisions_log.md)), so check any path value that comes from your users before you build the request.
+- **Path values of `.`, `..` and an empty string change the URL.** httpx2 reads `.` and `..` as "this folder" and "the folder above", and resolves them before sending. With `url = "/projects/{id}/files/{name}"`, a `name` of `..` calls `/projects/p1` (checked on httpx2 2.18.1). An empty string changes the URL too: with `url = "/users/{id}"`, an `id` of `""` calls `/users/`, and `Field(min_length=1)` on the path field rejects it. call-contract does not reject any of these values itself ([decision 28](decisions_log.md)), so check any path value that comes from your users before you build the request.
 - **Query names are the field's name, unchanged.** Unlike header names, query parameter names often contain underscores (`per_page`), so `Query()` keeps them. A name Python cannot spell is given: `Query("page[size]")`. A field with an alias uses the alias (§4.4).
 - **A query field left as `None` is not sent.** A list sends the name once per item: `["bug", "ui"]` in `labels: Annotated[list[str], Query()]` gives `?labels=bug&labels=ui`. An API that wants `labels=bug,ui` takes a `str` the caller joins.
 - **Values that are not strings are sent in their JSON form,** as header values are: `True` as `true`.
@@ -337,10 +340,10 @@ CreateCharge.Request(amount=500, currency="gbp", idempotency_key=key)
 
 `encoding` says how the request body is sent. It is `"json"` (the default) or `"form"`, and any other value raises `ContractError` when the class is defined ([decision 53](decisions_log.md)). It has no effect on the response, whose body is always read as JSON (§7.1).
 
-- **JSON:** the request form's body fields are serialised with `model_dump(mode="json", exclude_none=True)`, under their aliases where they have one (§4.4), and sent as the body.
+- **JSON:** the request form's body fields are serialised with `model_dump(mode="json", exclude_none=True, by_alias=True)`, so a field with an alias is sent under it (§4.4), and sent as the body.
 - **A JSON request whose body fields are all `None` sends `{}`,** because the API still expects a JSON object. A request form with no body fields sends no body, and neither does one whose `Body()` field (§6.7) is `None`.
-- **Form:** each body field becomes a form field. Fields that are not plain values (objects and lists) are sent as JSON strings, which is how Slack expects fields like a modal's `view`. A field that is `None` is left out, as in JSON. A form field has no `null`, so an API that wants an empty value is sent `""`.
-- **Secret fields send their real value.** `model_dump(mode="json")` turns a `SecretStr` or `Secret[...]` into `'**********'`, so the client unwraps secret fields with `.get_secret_value()` when it encodes the body and headers. A login request's `password: SecretStr` is sent in full and never printed.
+- **Form:** each body field becomes a form field. Plain values are sent in their JSON form, as in the query string: `True` as `true`. Fields that are not plain values (objects and lists) are sent as JSON strings, which is how Slack expects fields like a modal's `view`. A field that is `None` is left out, as in JSON. A form field has no `null`, so an API that wants an empty value is sent `""`.
+- **Secret fields send their real value.** `model_dump(mode="json")` turns a `SecretStr` or `Secret[...]` into `'**********'`, so the client unwraps secret fields with `.get_secret_value()` when it builds the URL, headers and body. This applies at every depth, so a secret inside a nested shape is sent in full too. A login request's `password: SecretStr` is sent in full and never printed.
 
 ### 5.4 Leaving fields out and sending null
 
@@ -354,6 +357,7 @@ from call_contract import NULL, Null
 class UpdateProfile(Contract):
     method = "PATCH"
     url = "https://api.example.com/profile"
+    ...
 
     class Request(RequestForm[Ok]):
         name: str | None = None
@@ -371,6 +375,37 @@ UpdateProfile.Request(name="Rory", nickname=NULL)     # {"name": "Rory", "nickna
 - **There are two names because one is a type and one is a value.** `Null` goes in the annotation and `NULL` is what the caller passes. Python lets one name do both jobs only for `None` and, from Python 3.15, for objects made with the built-in `sentinel()`. A library's own class cannot do it: passing `Null` itself would pass the class, not a null value.
 - **One name later.** Python 3.15's `NULL = sentinel("NULL")` would allow `nickname: str | NULL | None` with a single name, and pyright, mypy and ty already accept it. pydantic cannot yet build a schema for a sentinel, and the library cannot add that support itself, since a sentinel takes no extra attributes and its type cannot be subclassed (checked on Python 3.15.2 and pydantic 2.14.4). Once pydantic supports sentinels, `NULL` becomes one, `Null` is removed, and contracts change `Null` to `NULL` in their annotations.
 - **How it works.** `Null` is a small custom pydantic type: it accepts only the `NULL` object and serialises it as `None`. `exclude_none` decides what to drop by the field's value before serialising, and `NULL` is not `None`, so it survives and is written as `null`. A prototype confirmed this, at the top level and inside a nested `TypedDict`, and that type checkers accept `NULL` only where `Null` is allowed (2026-12-14: pydantic 2.14.4, pyright 1.1.414, mypy 2.4.1, ty 1.4.0).
+
+### 5.5 Requests are read-only
+
+A request cannot be changed once it is built ([decision 56](decisions_log.md)). Assigning to one of its fields raises pydantic's `ValidationError`, even if the new value is valid:
+
+```python
+request = ListOrders.Request(user_id=42, limit=5)
+request.limit = 10                                  # ValidationError: Instance is frozen
+```
+
+pydantic checks a request once, when it is built, and the client does not check it again. If a field could be changed afterwards, an invalid value would be sent with no error. `RequestForm` prevents this by setting pydantic's `frozen=True` as its default.
+
+**To call a paged API, we recommend building a new request for each page.** Every request is then checked:
+
+```python
+class ListUsers(Contract):
+    method = "GET"
+    url = "https://api.example.com/users"
+    ...
+
+    class Request(RequestForm[Ok]):
+        page: Annotated[int, Query()] = 1
+
+for page in range(1, 4):
+    result = client.call(ListUsers.Request(page=page))    # a new request each time
+```
+
+- **You can turn it off for a form,** with `frozen=False` on the class statement: `class Request(RequestForm[Ok], frozen=False)`. Its requests can then be changed after they are built, and the changes are sent unchecked.
+- **The contents of a field can still change.** `frozen` stops a field being replaced, but not a change inside it, such as `request.tags.append(5)` or an edit to a nested shape. These changes are not checked.
+- **Don't use `model_copy(update=...)` to change a request.** pydantic does not check the values given to `update`, so an invalid one would be sent. Build a new request instead.
+- **A validator cannot assign to a field.** A `@model_validator(mode="after")` that sets `self.limit` fails on a read-only form. Use a `@field_validator` that returns the new value, or turn the setting off (checked on pydantic 2.14.4).
 
 ## 6. Responses
 
@@ -551,7 +586,7 @@ class GetFile(Contract):
         error: Literal["link_expired"]
 
     class Request(RequestForm[Download, LinkExpired]):
-        id: str
+        id: Annotated[str, Query()]
 
 download = client.call(GetFile.Request(id=file_id))
 download.raw_response.content                   # the file's bytes
@@ -573,6 +608,13 @@ class Done(SuccessForm):
 
 - **The name `Done` is only an example.** The library gives it no special meaning, so call the form whatever suits the call, such as `Deleted`. What matters is that it has no fields.
 - **It matches any 2xx response**, whatever its body, because it has no fields that could fail (§7.1).
+- **That includes an error sent with a 2xx status.** Success forms are tried first (§7.2), so a form with no fields accepts the error as a success, and your error forms are never tried. If the API can do this, add a field that only a real success satisfies, such as a pinned status or a header:
+
+  ```python
+  class Deleted(SuccessForm):
+      status_code: Annotated[Literal[204], Status()]    # a 200 with an error body does not match
+  ```
+
 - **It still carries `raw_response`**, so code can read the status code and headers.
 - **A value that must be there goes in a field.** A call that needs a header of an empty response, such as a `location` header on a 201, adds a header field, so the value is typed and required:
 
@@ -651,7 +693,7 @@ All of this is plain pydantic behaviour. call-contract adds no nesting rules of 
 **Convention: nested shapes are `TypedDict`s at the top of the module, above the contracts that use them.** The contract then holds only its settings, forms and request, and the file reads from the smallest shapes up to the contract ([decision 21](decisions_log.md)):
 
 ```python
-from typing import Literal, NotRequired, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict
 
 class Channel(TypedDict):
     id: str
@@ -675,7 +717,7 @@ class ChannelsList(Contract):
         error: RetryInfo
 
     class Request(RequestForm[Ok, RateLimited]):
-        limit: int = 100
+        limit: Annotated[int, Query()] = 100
 ```
 
 A shape defined inside the contract does not work. Python does not let one class body see names defined in another, so type checkers reject a form that uses the bare name `Channel`. The full name, `ChannelsList.Channel`, does not exist until the contract is finished, so it is a definition error (§10.1). Shapes at module level avoid both problems. They must come before the contract: one defined further down the module is a definition error too.
@@ -872,14 +914,15 @@ A `Client` runs a contract with one of two methods. Both build, send and match i
 ### 9.1 Which to use
 
 - **`call` when failure is exceptional.** Most code only wants the success and lets failures rise to a handler higher up, such as a web framework's error page or a job runner's retry. `call` returns exactly the success form, typed as such, so the calling line needs no checks.
-- **`try_call` when failure is a normal outcome handled on the spot**, such as showing "file not found". It returns every result typed precisely (§11), so a `match` over it can be checked by the type checker for a forgotten case. An exception cannot give this: an `except` clause carries no static type, so `CallFailed.error` can only be typed as any error form.
+- **`try_call` when failure is a normal outcome handled on the spot**, such as showing "file not found". It returns every result typed precisely (§11), so the type checker can catch a forgotten case in a `match`. To get this check, end the `match` with `case _: assert_never(result)`, from Python's `typing` module: pyright, mypy and ty then report any result you have not handled. Without that line, none of them does by default (checked on pyright 1.1.414, mypy 2.4.1 and ty 1.4.0). An exception cannot give this: an `except` clause carries no static type, so `CallFailed.error` can only be typed as any error form.
 
 With only `call`, there would be no typed, exhaustive handling of error forms. With only `try_call`, every call site would need a check just to reach the success. The pair works like `dict[key]`, which raises, and `dict.get(key)`, which returns: one operation, two ways of receiving its result.
 
 ### 9.2 Examples
 
 ```python
-from call_contract import CallFailed, Client
+from typing import assert_never
+from call_contract import CallFailed, Client, StatusError
 
 client = Client(http=httpx2.Client(headers={"Authorization": f"Bearer {token}"}, timeout=5))
 
@@ -897,6 +940,8 @@ result = client.try_call(FilesInfo.Request(file=file_id))
 match result:
     case FilesInfo.Ok(): ...
     case FilesInfo.FileNotFound(): ...
+    case SlackError() | StatusError(): ...
+    case _: assert_never(result)                              # a type error if a case above is missing
 
 # Return unexpected responses too, instead of raising them
 result = client.try_call(FilesInfo.Request(file=file_id), allow_unexpected=True)
@@ -920,8 +965,8 @@ In the `try_call` example without the flag, an unexpected response is raised, no
 
 Both methods take the same steps:
 
-1. **Find the contract.** The request's class leads to its contract, and so to the method, URL, encoding and forms. A request with no contract to call raises `ContractError`, and nothing is sent (§10.3). pydantic has already validated the request when it was built.
-2. **Build it.** The client builds the HTTP request with `http.build_request`: the body fields as the body, encoded as the contract says, and the header fields as headers, merged over the httpx2 client's default headers.
+1. **Find the contract.** The request's class leads to its contract, and so to the method, URL, encoding and forms. A request with no contract to call raises `ContractError`, and nothing is sent (§10.3). pydantic has already validated the request when it was built, and the client does not check it again (§5.5).
+2. **Build it.** The client builds the HTTP request with `http.build_request`: the path and query fields in the URL, the body fields as the body, encoded as the contract says, and the header fields as headers, merged over the httpx2 client's default headers.
 3. **Send** it through the httpx2 client.
 4. **Match** the response (§7).
 5. **Return or raise.**
@@ -933,7 +978,7 @@ Both methods take the same steps:
 
 `Client` takes your httpx2 client as `http`, which is required. You own it ([decision 44](decisions_log.md)):
 
-- **You create and set it up:** timeouts, authentication (§8), `base_url` (§4.1), default headers and redirects.
+- **You create and set it up:** timeouts, authentication (§8), `base_url` (§4.1), default headers and redirects. call-contract has no settings of its own for these, and none that change them for one contract or one call.
 - **You close it,** usually with a `with` block. call-contract never closes it.
 - **One httpx2 client can serve every contract of one API,** sharing its pooled connections.
 - **Warning: use a separate httpx2 client for each API.** The client sends its default headers with every request, whatever the host. If they hold your Slack token and you call a contract whose absolute `url` belongs to another company, that company receives the token (checked on httpx2 2.18.1). call-contract does not check for this.
@@ -993,7 +1038,7 @@ The checks stop at contracts that cannot work. Forms that work but match too muc
 
 ### 10.2 Errors when building a request
 
-A request form is a pydantic model, so building one with a missing or invalid field raises pydantic's `ValidationError`, and nothing is sent (§4.3). call-contract does not wrap it. The printed error leaves out the rejected values, because they can be secrets, but its `errors()` list still holds them (§8.1).
+A request form is a pydantic model, so building one with a missing or invalid field raises pydantic's `ValidationError`, and nothing is sent (§4.3). call-contract does not wrap it. The printed error leaves out the rejected values, because they can be secrets, but its `errors()` list still holds them (§8.1). Assigning to a field of a request that is already built raises `ValidationError` too, because requests are read-only by default (§5.5).
 
 ### 10.3 Errors when calling
 
@@ -1064,7 +1109,7 @@ Reading `raw_response` on a form that was not matched from a response, such as o
 
 A contract whose request is `RequestForm[Ok]` has no error forms of its own, so its `try_call` is typed as returning `Ok | StatusError`.
 
-`try_call` is declared twice for type checkers, once for `allow_unexpected=False` and once for `True`, so they know whether it can return an `UnexpectedResponse`. This works when the flag is written as `True` or `False` in the call. If it is passed as a variable, type checkers cannot tell which value it holds, so they assume the result may include `UnexpectedResponse`.
+`try_call` is declared twice for type checkers, so they know whether it can return an `UnexpectedResponse`. The first declaration covers a call that leaves `allow_unexpected` out or writes it as `False`. The second takes any `bool`, and its result includes `UnexpectedResponse`. It covers `True`, and also a flag passed as a variable, whose value type checkers cannot tell. The second must take `bool` rather than only `True`, because mypy otherwise rejects a call that passes a variable (checked on mypy 2.4.1).
 
 The default error forms are not listed in `RequestForm`, so they appear in these types as their shared base, `StatusError`. Your own form for a status code is listed, so it appears by name. Type checkers cannot see `default_errors = False`, so a contract that turns the defaults off is still typed with `StatusError`. That type is wider than needed but never wrong: a branch handling `StatusError` is simply never taken.
 
@@ -1097,7 +1142,7 @@ src/call_contract/
                    # linking a request to its contract
   forms.py         # SuccessForm, ErrorForm, StatusError, the default error forms, the Status, Header, Path, Query, Body and AnyItem markers, and Null and NULL
   matching.py      # the order of §7: reading the body and choosing the form; never imports httpx2
-  client.py        # Client: build, check, send, hand the response to matching, return or raise
+  client.py        # Client: build the HTTP request, send it, hand the response to matching, return or raise
   errors.py        # ContractError, CallFailed, UnexpectedResponse
 tests/             # mirrors src/; unit tests with httpx2.MockTransport
 ```
