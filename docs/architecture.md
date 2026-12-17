@@ -1233,7 +1233,10 @@ src/call_contract/
   __init__.py        # public exports only
   py.typed           # empty; tells type checkers that the library ships its own types. Without it, mypy ignores them
   contract.py        # Contract: definition checks, linking a request to its contract
-  forms.py           # RequestForm, SuccessForm and ErrorForm
+  forms/
+    __init__.py      # re-exports RequestForm, SuccessForm and ErrorForm
+    models.py        # RequestForm, SuccessForm and ErrorForm
+    helpers.py       # reading a request's success and error forms back from RequestForm[...]
   default_errors.py  # StatusError and the default error forms
   markers.py         # Status, Header, Path, Query, Body and AnyItem
   null.py            # Null and NULL

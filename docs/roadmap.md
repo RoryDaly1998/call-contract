@@ -1,6 +1,6 @@
 # call-contract implementation roadmap
 
-**Status:** not started. **Last updated:** 2026-12-16.
+**Status:** not started. **Last updated:** 2026-12-17.
 
 The order to build v0 in, and roughly how each part works. [architecture.md](architecture.md) is the source of truth for the detail, and every § number here refers to it. Edge cases are left out on purpose: they are worked through when each step is built.
 
@@ -11,7 +11,7 @@ The order to build v0 in, and roughly how each part works. [architecture.md](arc
 | Step | Builds | Main modules | Done when |
 |---|---|---|---|
 | 1 | Project setup | None | The tools run on an empty package |
-| 2 | One simple call, end to end | `forms.py`, `contract.py`, `matching.py`, `client.py`, `exceptions.py` | A JSON call returns a typed success or error form |
+| 2 | One simple call, end to end | `forms/`, `contract.py`, `matching.py`, `client.py`, `exceptions.py` | A JSON call returns a typed success or error form |
 | 3 | Everything a request can send | `markers.py`, `null.py`, `client.py` | Every request example in §5 sends what it should |
 | 4 | Everything a response can match | `markers.py`, `matching.py` | Every response example in §6 matches the right form |
 | 5 | Default error forms and unexpected responses | `default_errors.py`, `exceptions.py` | Every response ends in a form or a clear exception |
