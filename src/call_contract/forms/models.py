@@ -4,12 +4,25 @@ from pydantic import BaseModel
 
 
 class SuccessForm(BaseModel):
-    """Baseclass for a successful API call."""
+    """Base class for a response that means the call worked.
+
+    Subclass it for each success response a call can get, and list the subclass in the
+    request's RequestForm[...]. Its fields decide whether a response matches it.
+    """
 
 
 class ErrorForm(BaseModel):
-    """Baseclass for an unsuccessful API call."""
+    """Base class for a response that means the call failed.
+
+    Subclass it for each error an API can return, and list the subclass in the request's
+    RequestForm[...]. Its fields decide whether a response matches it.
+    """
 
 
 class RequestForm[S: SuccessForm, E: ErrorForm = Never](BaseModel):
-    """Baseclass for a request call. It can be of a success or error type."""
+    """Base class for the request a call sends.
+
+    Subclass it as RequestForm[success forms, error forms]. Its fields are what the call
+    sends, and its type parameters name the forms the response can match. The error forms
+    can be left out.
+    """
