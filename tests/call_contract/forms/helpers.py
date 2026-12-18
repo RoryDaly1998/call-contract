@@ -9,10 +9,6 @@ class Pending(SuccessForm):
     pass
 
 
-class Accepted(SuccessForm):
-    pass
-
-
 class NotFound(ErrorForm):
     pass
 

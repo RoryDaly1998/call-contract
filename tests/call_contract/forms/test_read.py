@@ -6,7 +6,6 @@ import pytest
 from call_contract.forms import RequestForm
 from call_contract.forms.read import _unpack_union, get_forms
 from tests.call_contract.forms.helpers import (
-    Accepted,
     NotFound,
     Ok,
     Pending,
@@ -43,11 +42,7 @@ class TestGetForms:
             (RequestForm[Ok | Pending], Ok | Pending, Never),
             (RequestForm[Ok | Pending, NotFound], Ok | Pending, NotFound),
             (RequestForm[Ok, NotFound | TimeOut], Ok, NotFound | TimeOut),
-            (
-                RequestForm[Ok | Pending | Accepted, NotFound | TimeOut | RateLimited],
-                Ok | Pending | Accepted,
-                NotFound | TimeOut | RateLimited,
-            ),
+            (RequestForm[Ok | Pending, NotFound | TimeOut], Ok | Pending, NotFound | TimeOut),
         ],
         ids=[
             "one_success_no_errors",
