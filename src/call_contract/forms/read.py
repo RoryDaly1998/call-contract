@@ -29,7 +29,7 @@ def get_forms(
 def _unpack_union(target: object) -> tuple[Any, ...]:
     """Return the forms in one slot of RequestForm[...] as a tuple.
 
-    A union gives each class in it, a single class gives itself, and Never gives nothing.
+    A union gives each non-Never class in it, a single class gives itself, and Never gives nothing.
     """
     if target is Never:
         return ()
@@ -37,4 +37,4 @@ def _unpack_union(target: object) -> tuple[Any, ...]:
     inner = get_args(target)
     if not inner:
         return (target,)
-    return inner
+    return tuple(form for form in inner if form is not Never)
