@@ -1,6 +1,6 @@
 # call-contract architecture
 
-**Status:** design, before any code. **Last updated:** 2026-12-17.
+**Status:** design agreed, v0 being built. **Last updated:** 2026-12-18.
 
 Decisions, with the alternatives considered, are recorded in [decisions_log.md](decisions_log.md).
 
@@ -188,7 +188,17 @@ class FilesInfo(SlackContract):
 - **It is plain Python generics.** `SlackRequestForm[Ok, FileNotFound]` stands for `RequestForm[Ok, FileNotFound | SlackError]`, and type checkers substitute it the same way, so `try_call`'s return type still names `SlackError`. pydantic does not carry the substitution through the subclass: it records `SlackRequestForm[Ok, FileNotFound]` and `RequestForm[S, E | SlackError]` separately (checked on pydantic 2.14.4). So the client substitutes the parameters itself when it reads a request's forms, and drops `Never` from the result, so that `SlackRequestForm[Ok]` comes out as `SlackError` alone.
 - **`= Never` makes the error forms optional.** `Never` is Python's type for "no possible value", so `Never | SlackError` is just `SlackError`. A call with no errors of its own can then be written `SlackRequestForm[Ok]`. Without the default, it would have to be `SlackRequestForm[Ok, Never]`.
 - **The shared errors come last.** `E | SlackError` puts them after the contract's own forms, which is the order we recommend (§7), since a shared form is usually the more general one.
-- **A form listed twice is tried once, in its first position.** If a contract lists a form that its base also adds, the repeat is dropped: `SlackRequestForm[Ok, SlackError]` gives `SlackError` once. So a contract can move a shared form earlier by listing it itself.
+- **A base can be built on another base.** Each layer adds its own shared forms, and the client fills in the parameters of every layer in turn. pyright, mypy and ty follow every layer too (checked on pyright 1.1.414, mypy 2.5.0 and ty 1.4.0):
+
+  ```python
+  class SlackAdminRequestForm[S: SuccessForm, E: ErrorForm = Never](SlackRequestForm[S, E | AdminError]):
+      pass
+
+  class Request(SlackAdminRequestForm[Ok, FileNotFound]):    # the same as RequestForm[Ok, FileNotFound | AdminError | SlackError]
+      user: str
+  ```
+
+- **A form listed twice is tried once, in its first position.** Repeats are dropped after the parameters of every layer are filled in. If a contract lists a form that its base also adds, `SlackRequestForm[Ok, SlackError]` gives `SlackError` once, so a contract can move a shared form earlier by listing it itself. A layer between them can do the same: with each layer writing `E` first, the layer nearest the request decides the order. A base built on `SlackRequestForm[S, E | SlackError | AdminError]` tries `SlackError` before `AdminError`.
 - **It is optional and can be mixed.** Contracts of the same API can use `RequestForm` directly, for example a call that cannot return the shared error.
 - **The cost is visibility.** The shared errors no longer appear in each contract, only in the base's definition, so we recommend a name for the base that says what it adds.
 
