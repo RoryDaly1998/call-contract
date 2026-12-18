@@ -1,6 +1,6 @@
 {
     "python.createEnvironment.trigger": "off",
-    "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
     "python.languageServer": "None",
     "python.testing.pytestArgs": [
         "."
