@@ -2,7 +2,7 @@
 
 **Status:** step 2 in progress. **Last updated:** 2026-12-18.
 
-The order to build v0 in, and roughly how each part works. [architecture.md](architecture.md) is the source of truth for the detail, and every § number here refers to it. Edge cases are left out on purpose: they are worked through when each step is built.
+The order to build v0 in, and roughly how each part works. [design.md](design.md) is the source of truth for the detail, and every § number here refers to it. Edge cases are left out on purpose: they are worked through when each step is built.
 
 ## 1. Approach
 
@@ -33,7 +33,7 @@ Every step includes its own unit tests, and type tests for anything that changes
 The target is a contract with a JSON body, one success form and one error form, called against httpx2's `MockTransport`.
 
 - **Forms (§4, §6.4).** `RequestForm`, `SuccessForm` and `ErrorForm` are pydantic base classes. `RequestForm` is generic over the success and error forms, and sets the request defaults: unknown fields rejected, read-only, and rejected values hidden in errors. Response forms carry `raw_response` as a plain attribute that pydantic does not know about.
-- **Reading the list of forms (§4.2, §11).** The library reads the forms back from what pydantic records about `RequestForm[...]`, and flattens unions into an ordered list. It must also follow an API's own request base, such as `SlackRequestForm`, through every layer of bases, where pydantic does not fill in the parameters. **This is the biggest technical risk, so build it first.**
+- **Reading the list of forms (§4.2, §11).** The library reads the forms back from what pydantic records about `RequestForm[...]`, and flattens unions into an ordered list. It must also follow an API's own request base, such as `GitHubRequestForm`, through every layer of bases, where pydantic does not fill in the parameters. **This is the biggest technical risk, so build it first.**
 - **Linking a request to its contract (§4).** When a contract class is defined, `Contract` records itself on its `Request` class. That link is how the client finds the method and URL from the request alone. This step also covers `base=True`, and the library's own copy of an inherited `Request`.
 - **Matching (§7.2, §12.1).** Matching takes the status, headers and body bytes, tries each form in order and returns the first that validates. It never imports httpx2. At this stage it handles JSON objects and the rule that a success needs a 2xx status.
 - **Client (§9).** `Client` finds the contract, builds the request, sends it, passes the response to matching and attaches `raw_response`. `call` and `try_call` share all of this, and differ only in whether an error form is raised or returned.
@@ -71,7 +71,7 @@ The target is a contract with a JSON body, one success form and one error form, 
 
 ### Step 7: Release preparation
 
-- **Run the documentation's examples.** Turn the main examples in architecture.md into tests, so that the docs and the code agree.
+- **Run the documentation's examples.** Turn the main examples in design.md into tests, so that the docs and the code agree.
 - **Try it on real APIs.** Write contracts for a few, such as Slack and a GraphQL API, to find anything awkward before others depend on it.
 - **Lower the Python version (§12).** Once everything works on 3.15, lower the floor as far as it will go.
 - **Write the README** and fill in the package description.
