@@ -1,6 +1,6 @@
 # call-contract design
 
-**Status:** design agreed, v0 being built. **Last updated:** 2026-12-18.
+**Status:** design agreed, v0 being built. **Last updated:** 2026-12-19.
 
 Decisions, with the alternatives considered, are recorded in [decisions_log.md](decisions_log.md).
 
@@ -15,6 +15,8 @@ call-contract describes an external API call as one class, its **contract**: the
 A request is checked against the contract when you build it. A client then sends it through an httpx2 client you provide, checks the response against the contract, and gives back either the typed success or the typed error form that matched. You choose whether error forms are raised or returned.
 
 A contract is meant to describe every response you expect. A response that matches none of its forms is a gap in the contract, so it raises by default (§10.3.2).
+
+Typed results are the point of a contract, so a contract never lets type checkers quietly treat a form as `Any`. Any arrangement of forms that would do so raises `ContractError` when the contract's class is defined, as its module is imported (§10.1), such as a request base used without the success form it needs ([decision 59](decisions_log.md)).
 
 It adds no speed and no new kind of validation: pydantic does the validating. Its job is to make an API's contract readable in one place, so that the code calling it never has to dig through a raw response to find out whether the call worked.
 
@@ -193,6 +195,7 @@ class GetRepo(Contract):
 
 - **It is plain Python generics.** `GitHubRequestForm[Ok, RepoNotFound]` stands for `RequestForm[Ok, RepoNotFound | GitHubError]`, and type checkers substitute it the same way, so `try_call`'s return type still names `GitHubError`. pydantic does not carry the substitution through the subclass: it records `GitHubRequestForm[Ok, RepoNotFound]` and `RequestForm[S, E | GitHubError]` separately (checked on pydantic 2.14.4). So the client substitutes the parameters itself when it reads a request's forms, and drops `Never` from the result, so that `GitHubRequestForm[Ok]` comes out as `GitHubError` alone.
 - **`= Never` makes the error forms optional.** `Never` is Python's type for "no possible value", so `Never | GitHubError` is just `GitHubError`. A call with no errors of its own can then be written `GitHubRequestForm[Ok]`. Without the default, it would have to be `GitHubRequestForm[Ok, Never]`.
+- **A parameter left out takes its default, and one with no default must be filled in.** A base written without brackets fills each parameter with its default, as type checkers do. A base that fixes the success form, `class OkBase[E: ErrorForm = Never](RequestForm[Ok, E | GitHubError])`, can be used as `class Request(OkBase)`, whose only error form is `GitHubError`. A parameter with no default left unfilled, as in `class Request(GitHubRequestForm)`, raises `ContractError` when the contract is defined (§10.1). With their default settings, type checkers report nothing there and type the missing forms as `Any`, so the request would silently lose its types ([decision 59](decisions_log.md)).
 - **The shared errors come last.** `E | GitHubError` puts them after the contract's own forms, which is the order we recommend (§7), since a shared form is usually the more general one.
 - **A base can be built on another base.** Each layer adds its own shared forms, and the client fills in the parameters of every layer in turn. Here, a base for calls on a repository's issues adds `IssuesDisabled`, for the 410 Gone that GitHub returns when a repository has issues turned off. The request is `CreateIssue`'s, whose forms `Created` and `ValidationFailed` are shown below. pyright, mypy and ty follow every layer too (checked on pyright 1.1.414, mypy 2.5.0 and ty 1.4.0):
 
@@ -205,6 +208,7 @@ class GetRepo(Contract):
   ```
 
 - **A form listed twice is tried once, in its first position.** Repeats are dropped after the parameters of every layer are filled in. If a contract lists a form that its base also adds, `GitHubRequestForm[Ok, GitHubError]` gives `GitHubError` once, so a contract can move a shared form earlier by listing it itself. A layer between them can do the same: with each layer writing `E` first, the layer nearest the request decides the order. A base built on `GitHubRequestForm[S, E | GitHubError | IssuesDisabled]` tries `GitHubError` before `IssuesDisabled`.
+- **A class has one request base.** `Request`, and every base it is built on, inherits from at most one subclass of `RequestForm`. Other bases, such as a plain mixin, are allowed. `class Request(GitHubRequestForm[Ok], SlackRequestForm[Ok])` raises `ContractError` when the contract is defined (§10.1), because a request calls one API and there is no sensible order for two sets of shared forms ([decision 58](decisions_log.md)).
 - **It is optional and can be mixed.** Contracts of the same API can use `RequestForm` directly, for example a call that cannot return the shared error.
 - **The cost is visibility.** The shared errors no longer appear in each contract, only in the base's definition, so we recommend a name for the base that says what it adds.
 
@@ -1128,7 +1132,7 @@ This section gathers every error call-contract raises, and the unhappy paths it 
 `Contract` checks each contract when its class is defined, so a broken contract fails when its module is imported, not on its first call. Each check raises `ContractError`, a subclass of `TypeError`, with a message that names the contract, says what is wrong and how to fix it ([decision 46](decisions_log.md)). Code that catches `TypeError` still catches it. The checks:
 
 - **Required settings:** `method`, `url` and `Request` exist, set on the contract or inherited from another contract. A class marked `base=True` skips this check (§4.1).
-- **Bases:** `Request` subclasses `RequestForm` and lists at least one success form, each success form subclasses `SuccessForm`, and each error form subclasses `ErrorForm` (§4). `RequestForm[None, ...]` fails with a message pointing to a success form with no fields (§6.5).
+- **Bases:** `Request` subclasses `RequestForm`, and neither it nor any base it is built on inherits from more than one subclass of `RequestForm` (§4.2). Every parameter with no default is filled in, at every layer (§4.2). It lists at least one success form, each success form subclasses `SuccessForm`, and each error form subclasses `ErrorForm` (§4). `RequestForm[None, ...]` fails with a message pointing to a success form with no fields (§6.5).
 - **One contract per request:** `Request` is not a class that already belongs to another contract (§4). The message says to write a subclass. An inherited `Request` passes, because the library copies it.
 - **`encoding`:** it is `"json"` or `"form"` (§5.3).
 - **Inherited classes:** the contract does not define a form or `Request` with the same name as one it inherits (§4).

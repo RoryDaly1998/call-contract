@@ -1,6 +1,6 @@
 # call-contract decisions log
 
-**Last updated:** 2026-12-18.
+**Last updated:** 2026-12-19.
 
 Why call-contract is designed the way [design.md](design.md) describes. Each entry records a decision as it now stands, and is updated in place if it changes. Entries are grouped by topic, so numbers are not in order. A new decision takes the next number.
 
@@ -87,6 +87,8 @@ Why call-contract is designed the way [design.md](design.md) describes. Each ent
 | 49 | Every type a form uses must be defined before the contract. One that is not raises `ContractError` | Leaving pydantic to finish the form on first use; running the checks on the first call | `Contract` checks forms when the class is defined, and cannot see inside a type that does not exist yet. Checking later would move errors from import to the first call (checked on pydantic 2.14.4) |
 | 52 | A contract cannot define a form or `Request` with the same name as one it inherits. Doing so raises `ContractError` | Leaving it to type checkers; allowing a `Request` that extends the parent's | pyright and ty reject a replaced class, but mypy accepts it (checked 2026-12-15 on pyright 1.1.414, mypy 2.4.1 and ty 1.4.0). A new `Ok` beside an inherited `Request` would never be tried, with nothing to say so. Extending `Request` would work, but one rule with no exception is easier to remember, and allowing it later would break no contract |
 | 53 | `encoding` must be `"json"` or `"form"`, checked when the contract is defined. The library types it as `str` | Typing it as `Literal["json", "form"]` and leaving the check to type checkers | With the `Literal` type, mypy rejects a contract that overrides its base contract's `encoding` (checked 2026-12-15 on mypy 2.4.1). A typo such as `"jsno"` still fails at import |
+| 58 | `Request`, and every base it is built on, inherits from at most one subclass of `RequestForm`. A class with two raises `ContractError`. Other bases, such as mixins, are allowed | Keeping the forms of the first base only; merging the forms of every base; allowing only one `RequestForm[...]` in the request's MRO | Python and pydantic accept two request bases (checked on Python 3.15.2 and pydantic 2.14.4), and reading the forms would then keep only the first base's, losing the rest with no error. Merging would need an order between two sets of shared forms, and a request calls one API, so the case has no use. Two bases built on the same base, such as two subclasses of `GitHubRequestForm`, leave only one `RequestForm[...]` in the MRO (checked on pydantic 2.14.4), so counting those would miss them |
+| 59 | A request base written without brackets fills each parameter with its default. A parameter with no default left unfilled raises `ContractError` | Raising whenever brackets are left out, defaults or not; treating an unfilled parameter as no forms | pyright, mypy and ty all fill a left-out parameter with its default, and type one with no default as `Any` without reporting it in their default settings (checked 2026-12-19 on pyright 1.1.414, mypy 2.5.0 and ty 1.4.0). pydantic leaves the parameter unfilled (checked on pydantic 2.14.4), so the library fills defaults itself to match. Raising when a default exists would reject a request type checkers accept. Treating a missing parameter as no forms would hide a request that lost its types |
 
 ## 7. Credentials and secrets
 

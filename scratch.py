@@ -1,4 +1,4 @@
-from typing import get_args
+from typing import Never
 
 from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 
@@ -15,7 +15,27 @@ class TimeOut(ErrorForm):
     pass
 
 
-class Request(RequestForm[Ok, NotFound | TimeOut]):
+class AsteroidStrike(ErrorForm):
+    pass
+
+
+class Tornado(ErrorForm):
+    pass
+
+
+class Tsunami(ErrorForm):
+    pass
+
+
+class RequestBase[S: SuccessForm, E: ErrorForm = Never](RequestForm[S, E | TimeOut | NotFound]):
+    pass
+
+
+class SecondRequestBase[S: SuccessForm, E: ErrorForm = Never](RequestBase[S, E | AsteroidStrike]):
+    pass
+
+
+class Request(SecondRequestBase[Ok, Tornado | Tsunami]):
     pass
 
 
@@ -23,17 +43,6 @@ class RequestWithoutErrors(RequestForm[Ok]):
     pass
 
 
+print(Request.__mro__)
 for cls in Request.__mro__:
-    metadata = getattr(cls, "__pydantic_generic_metadata__", None)
-
-    if metadata is None:
-        continue
-
-    if metadata['origin'] is RequestForm:
-        print(metadata['args'])
-        for cls2 in metadata['args']:
-            if get_args(cls2) == ():
-                print(cls2.__name__)
-            else:
-                for cls3 in get_args(cls2):
-                    print(cls3.__name__)
+    print(getattr(cls, "__pydantic_generic_metadata__", None))
