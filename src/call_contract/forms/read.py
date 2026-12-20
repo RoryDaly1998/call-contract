@@ -69,13 +69,17 @@ def _parse_arg(
             elif entry.has_default():
                 if entry in defaults_seen:
                     # TODO: Change to ContractError once it exists.
-                    raise TypeError(f"The default of {entry.__name__} leads back to itself.")
+                    raise TypeError(
+                        f"The default of type parameter {entry.__name__} leads back to itself, "
+                        "so it can never be filled. Fill it in with square brackets, or give it "
+                        "a default that ends in a form."
+                    )
                 parsed_arg += _parse_arg(entry.__default__, param_map, defaults_seen | {entry})
             else:
                 # TODO: Change to ContractError once it exists.
                 raise TypeError(
-                    f"Placeholder {entry.__name__} is left unfilled and has no default. Fill it "
-                    "in with square brackets where its class is used, or give it a default."
+                    f"Type parameter {entry.__name__} is left unfilled and has no default. Fill "
+                    "it in with square brackets where its class is used, or give it a default."
                 )
         else:
             parsed_arg += (_resolve_missing_placeholders(entry, param_map, defaults_seen),)

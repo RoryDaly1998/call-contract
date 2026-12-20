@@ -1,6 +1,6 @@
 # call-contract design
 
-**Status:** design agreed, v0 being built. **Last updated:** 2026-12-19.
+**Status:** design agreed, v0 being built. **Last updated:** 2026-12-20.
 
 Decisions, with the alternatives considered, are recorded in [decisions_log.md](decisions_log.md).
 
@@ -16,7 +16,7 @@ A request is checked against the contract when you build it. A client then sends
 
 A contract is meant to describe every response you expect. A response that matches none of its forms is a gap in the contract, so it raises by default (§10.3.2).
 
-Typed results are the point of a contract, so a contract never lets type checkers quietly treat a form as `Any`. Any arrangement of forms that would do so raises `ContractError` when the contract's class is defined, as its module is imported (§10.1), such as a request base used without the success form it needs ([decision 59](decisions_log.md)).
+Typed results are the point of a contract, so a contract never lets type checkers quietly treat a form as `Any`. Any arrangement of forms that would do so raises `ContractError` when the contract's class is defined, as its module is imported (§10.1), such as a request base used without the success form it needs, or a generic form used without its item type ([decision 59](decisions_log.md)).
 
 It adds no speed and no new kind of validation: pydantic does the validating. Its job is to make an API's contract readable in one place, so that the code calling it never has to dig through a raw response to find out whether the call worked.
 
@@ -62,6 +62,7 @@ HTTP clients see a 200 and treat it as success, so each caller re-checks the bod
 | **Default error form** | An error form for a common status code, supplied by the library and tried after the contract's own error forms |
 | **Error form** | An `ErrorForm` subclass: a pydantic model of a response that means the call failed. A contract may have multiple |
 | **Form** | A request, success or error form. Where this document talks about matching a response, "form" means the success and error forms |
+| **Generic form** | A success or error form with type parameters of its own, filled in where it is used: `SearchResults[T]` used as `SearchResults[Issue]` (§4.2) |
 | **httpx2 client** | The `httpx2.Client` you create and give to the client. It does the sending, and knows nothing about contracts (§9.1) |
 | **Marker** | A library object inside `Annotated` that says where a field's value comes from or goes: `Status()`, `Header()`, `Path()`, `Query()` or `Body()`. A marked field is named after its marker, such as a status field or a header field. `AnyItem()` adds a matching rule instead |
 | **Request form** | A `RequestForm` subclass: the pydantic model of what is sent, its body, path, query and header fields. It names the call's success forms and error forms. A contract must have exactly one, either directly or inherited |
@@ -97,7 +98,7 @@ class GetRepo(Contract):
 repo = client.call(GetRepo.Request(owner="octocat", repo="Hello-World"))    # typed as GetRepo.Ok
 ```
 
-- **`Request` describes what you send and names the possible results.** Its fields are the request body, unless marked to go in the URL or headers (§5). Its base, `RequestForm[success forms, error forms]`, comes from the library and lists the forms the response can match. The error forms can be left out, `RequestForm[Ok]`, for a call that relies on the default error forms alone ([decision 4](decisions_log.md)). The type checker reads that list to know what a call returns (§11). When a response comes back, the client checks it against each form in that list in turn, in the order of §7, until one fits. That is how it decides whether the response is a success or one of the errors. The forms must be defined before `Request`, either above it in the contract or outside the contract.
+- **`Request` describes what you send and names the possible results.** Its fields are the request body, unless marked to go in the URL or headers (§5). Its base, `RequestForm[success forms, error forms]`, comes from the library and lists the forms the response can match. The error forms can be left out, `RequestForm[Ok]`, for a call that relies on the default error forms alone ([decision 4](decisions_log.md)). The type checker reads that list to know what a call returns (§11). When a response comes back, the client checks it against each form in that list in turn, in the order of §7, until one fits. That is how it decides whether the response is a success or one of the errors. The forms must be defined before `Request`, either above it in the contract or outside the contract. Each is written as the class itself, not as its name in quotes: `RequestForm["Ok"]` raises `ContractError` (§10.1). Type checkers read the name as the class, but when the contract runs it is only a string, and the form can always be defined above instead ([decision 62](decisions_log.md)).
 - **A call can have more than one success form** ([decision 48](decisions_log.md)). Some APIs answer a 200 with the result, or a 202 with a job ID to check later. List both, `RequestForm[Finished | Pending, Failed]`, and they are tried in the order listed. `call` is then typed as returning `Finished | Pending`, so your code checks which one it got.
 - **You pass only the request to a call,** as in `client.call(GetRepo.Request(...))`. When a contract is defined, `Contract` records on its `Request` class which contract it belongs to, so the client can look up the method, URL and other settings from there.
 - **A contract can inherit its request from another contract** ([decision 51](decisions_log.md)). If `GetUserV2(GetUser)` changes only the `url`, the library gives it its own copy of `Request`, a subclass of `GetUser.Request`, so each request leads to the right contract. The copy keeps the same fields and the same list of forms.
@@ -193,11 +194,12 @@ class GetRepo(Contract):
         repo: Annotated[str, Path()]
 ```
 
-- **It is plain Python generics.** `GitHubRequestForm[Ok, RepoNotFound]` stands for `RequestForm[Ok, RepoNotFound | GitHubError]`, and type checkers substitute it the same way, so `try_call`'s return type still names `GitHubError`. pydantic does not carry the substitution through the subclass: it records `GitHubRequestForm[Ok, RepoNotFound]` and `RequestForm[S, E | GitHubError]` separately (checked on pydantic 2.14.4). So the client substitutes the parameters itself when it reads a request's forms, and drops `Never` from the result, so that `GitHubRequestForm[Ok]` comes out as `GitHubError` alone.
+- **It is plain Python generics.** `GitHubRequestForm[Ok, RepoNotFound]` stands for `RequestForm[Ok, RepoNotFound | GitHubError]`, and type checkers substitute it the same way, so `try_call`'s return type still names `GitHubError`. pydantic does not carry the substitution through the subclass: it records `GitHubRequestForm[Ok, RepoNotFound]` and `RequestForm[S, E | GitHubError]` separately (checked on pydantic 2.14.4). So the library substitutes the parameters itself when it reads a request's forms, as the contract is defined (§10.1), and drops `Never` from the result, so that `GitHubRequestForm[Ok]` comes out as `GitHubError` alone.
 - **`= Never` makes the error forms optional.** `Never` is Python's type for "no possible value", so `Never | GitHubError` is just `GitHubError`. A call with no errors of its own can then be written `GitHubRequestForm[Ok]`. Without the default, it would have to be `GitHubRequestForm[Ok, Never]`.
-- **A parameter left out takes its default, and one with no default must be filled in.** A base written without brackets fills each parameter with its default, as type checkers do. A base that fixes the success form, `class OkBase[E: ErrorForm = Never](RequestForm[Ok, E | GitHubError])`, can be used as `class Request(OkBase)`, whose only error form is `GitHubError`. A parameter with no default left unfilled, as in `class Request(GitHubRequestForm)`, raises `ContractError` when the contract is defined (§10.1). With their default settings, type checkers report nothing there and type the missing forms as `Any`, so the request would silently lose its types ([decision 59](decisions_log.md)).
+- **A parameter left out takes its default, and one with no default must be filled in.** A base written without brackets fills each parameter with its default, as type checkers do. A base that fixes the success form, `class OkBase[E: ErrorForm = Never](RequestForm[Ok, E | GitHubError])`, can be used as `class Request(OkBase)`, whose only error form is `GitHubError`. A parameter with no default left unfilled, as in `class Request(GitHubRequestForm)`, raises `ContractError` when the contract is defined (§10.1). With their default settings, type checkers report nothing there and type the missing forms as `Any`, so the request would silently lose its types ([decision 59](decisions_log.md)). A default can name an earlier parameter, as in `[E1: ErrorForm, E2: ErrorForm = E1]`, and is filled in the same way.
+- **A default that leads back to itself raises `ContractError`** ([decision 61](decisions_log.md)). `[S: SuccessForm = S]`, or two defaults that name each other, can never be filled. Python accepts them, because it reads a default only when something asks for it, and ty does not report `[S = S]` (checked on ty 1.4.0), so the library checks for them when it fills defaults (§10.1).
 - **The shared errors come last.** `E | GitHubError` puts them after the contract's own forms, which is the order we recommend (§7), since a shared form is usually the more general one.
-- **A base can be built on another base.** Each layer adds its own shared forms, and the client fills in the parameters of every layer in turn. Here, a base for calls on a repository's issues adds `IssuesDisabled`, for the 410 Gone that GitHub returns when a repository has issues turned off. The request is `CreateIssue`'s, whose forms `Created` and `ValidationFailed` are shown below. pyright, mypy and ty follow every layer too (checked on pyright 1.1.414, mypy 2.5.0 and ty 1.4.0):
+- **A base can be built on another base.** Each layer adds its own shared forms, and the library fills in the parameters of every layer in turn. Here, a base for calls on a repository's issues adds `IssuesDisabled`, for the 410 Gone that GitHub returns when a repository has issues turned off. The request is `CreateIssue`'s, whose forms `Created` and `ValidationFailed` are shown below. pyright, mypy and ty follow every layer too (checked on pyright 1.1.414, mypy 2.5.0 and ty 1.4.0):
 
   ```python
   class IssuesRequestForm[S: SuccessForm, E: ErrorForm = Never](GitHubRequestForm[S, E | IssuesDisabled]):
@@ -207,8 +209,29 @@ class GetRepo(Contract):
       ...
   ```
 
-- **A form listed twice is tried once, in its first position.** Repeats are dropped after the parameters of every layer are filled in. If a contract lists a form that its base also adds, `GitHubRequestForm[Ok, GitHubError]` gives `GitHubError` once, so a contract can move a shared form earlier by listing it itself. A layer between them can do the same: with each layer writing `E` first, the layer nearest the request decides the order. A base built on `GitHubRequestForm[S, E | GitHubError | IssuesDisabled]` tries `GitHubError` before `IssuesDisabled`.
-- **A class has one request base.** `Request`, and every base it is built on, inherits from at most one subclass of `RequestForm`. Other bases, such as a plain mixin, are allowed. `class Request(GitHubRequestForm[Ok], SlackRequestForm[Ok])` raises `ContractError` when the contract is defined (§10.1), because a request calls one API and there is no sensible order for two sets of shared forms ([decision 58](decisions_log.md)).
+- **A form listed twice is tried once, in its first position.** Repeats are dropped after the parameters of every layer are filled in, so two forms that become the same once filled, such as `SearchResults[T] | SearchResults[Issue]` with `T` filled as `Issue` (below), count as a repeat. If a contract lists a form that its base also adds, `GitHubRequestForm[Ok, GitHubError]` gives `GitHubError` once, so a contract can move a shared form earlier by listing it itself. A layer between them can do the same: with each layer writing `E` first, the layer nearest the request decides the order. A base built on `GitHubRequestForm[S, E | GitHubError | IssuesDisabled]` tries `GitHubError` before `IssuesDisabled`.
+- **A base can pass its parameter into a generic form, and the library fills it in** ([decision 60](decisions_log.md)). A generic form has type parameters of its own, so one class can describe many responses that differ only in one type. GitHub's issue search, `GET /search/issues`, answers with `total_count`, `incomplete_results` and a list of `items` (checked 2026-12-20), so a base can describe that response once and leave the item shape to each request:
+
+  ```python
+  class Issue(TypedDict):
+      number: int
+      title: str
+
+  class SearchResults[T](SuccessForm):
+      total_count: int
+      items: list[T]
+
+  class SearchRequestForm[T](RequestForm[SearchResults[T], GitHubError]):
+      pass
+
+  class Request(SearchRequestForm[Issue]):    # the same as RequestForm[SearchResults[Issue], GitHubError]
+      q: Annotated[str, Query()]
+  ```
+
+  pyright, mypy and ty read the success form as `SearchResults[Issue]` (checked on pyright 1.1.414, mypy 2.5.0 and ty 1.4.0). pydantic records `SearchResults[T]` with `T` unfilled, and would then accept any items (checked on pydantic 2.14.4), so the library fills `T` in itself, at any depth, as `items: list[Issue]` here. A union is kept as a union: `SearchRequestForm[Issue | PullRequest]` gives `SearchResults[Issue | PullRequest]`.
+- **A generic form written without brackets takes its defaults, like a base.** `RequestForm[SearchResults]` raises `ContractError` (§10.1), because `T` has no default, and type checkers report nothing and read it as `SearchResults[Any]` (checked on pyright 1.1.414, mypy 2.5.0 and ty 1.4.0). A form declared `class SearchResults[T = Issue]` and used without brackets is `SearchResults[Issue]` ([decision 59](decisions_log.md)).
+- **A parameter filled with no forms becomes `Never` inside a generic form.** In a slot of `RequestForm[...]`, `Never` drops out (above), but a generic form needs a type for each parameter, so `SearchResults[Never]` is built and pydantic decides whether it works. A form whose field is `T | None` can use it, and accepts only `None` there. A form whose field is `list[T]` cannot, and pydantic refuses to build it (checked on pydantic 2.14.4), so the contract raises `ContractError` (§10.1, [decision 60](decisions_log.md)).
+- **A class has one request base.** `Request`, and every base it is built on, inherits from at most one subclass of `RequestForm`. Other bases are allowed, before or after the request base, such as a plain mixin or a generic pydantic model like `Paginated[int]`. `class Request(GitHubRequestForm[Ok], SlackRequestForm[Ok])` raises `ContractError` when the contract is defined (§10.1), because a request calls one API and there is no sensible order for two sets of shared forms ([decision 58](decisions_log.md)). This is checked before the forms are read, since reading them through two request bases would keep one base's forms and lose the other's, or report a parameter left unfilled instead of the real problem.
 - **It is optional and can be mixed.** Contracts of the same API can use `RequestForm` directly, for example a call that cannot return the shared error.
 - **The cost is visibility.** The shared errors no longer appear in each contract, only in the base's definition, so we recommend a name for the base that says what it adds.
 
@@ -1132,7 +1155,9 @@ This section gathers every error call-contract raises, and the unhappy paths it 
 `Contract` checks each contract when its class is defined, so a broken contract fails when its module is imported, not on its first call. Each check raises `ContractError`, a subclass of `TypeError`, with a message that names the contract, says what is wrong and how to fix it ([decision 46](decisions_log.md)). Code that catches `TypeError` still catches it. The checks:
 
 - **Required settings:** `method`, `url` and `Request` exist, set on the contract or inherited from another contract. A class marked `base=True` skips this check (§4.1).
-- **Bases:** `Request` subclasses `RequestForm`, and neither it nor any base it is built on inherits from more than one subclass of `RequestForm` (§4.2). Every parameter with no default is filled in, at every layer (§4.2). It lists at least one success form, each success form subclasses `SuccessForm`, and each error form subclasses `ErrorForm` (§4). `RequestForm[None, ...]` fails with a message pointing to a success form with no fields (§6.5).
+- **Bases:** `Request` subclasses `RequestForm`, and neither it nor any base it is built on inherits from more than one subclass of `RequestForm` (§4.2). This is checked first, before the forms are read.
+- **Parameters:** every type parameter with no default is filled in, at every layer and inside every generic form, and no default leads back to itself (§4.2). A generic form whose parameter is filled with `Never` raises if pydantic cannot build it (§4.2).
+- **Forms:** each form is written as the class itself, not as its name in quotes (§4). `Request` lists at least one success form, each success form subclasses `SuccessForm`, and each error form subclasses `ErrorForm` (§4). Anything else in the list fails this check, such as `list[Ok]`, `Annotated[Ok, ...]` or the `None` in `Ok | None`. `RequestForm[None, ...]` fails with a message pointing to a success form with no fields (§6.5).
 - **One contract per request:** `Request` is not a class that already belongs to another contract (§4). The message says to write a subclass. An inherited `Request` passes, because the library copies it.
 - **`encoding`:** it is `"json"` or `"form"` (§5.3).
 - **Inherited classes:** the contract does not define a form or `Request` with the same name as one it inherits (§4).
@@ -1272,7 +1297,7 @@ src/call_contract/
   forms/
     __init__.py      # re-exports RequestForm, SuccessForm and ErrorForm
     models.py        # RequestForm, SuccessForm and ErrorForm
-    helpers.py       # reading a request's success and error forms back from RequestForm[...]
+    read.py          # get_forms: reading a request's success and error forms back from RequestForm[...]
   default_errors.py  # StatusError and the default error forms
   markers.py         # Status, Header, Path, Query, Body and AnyItem
   null.py            # Null and NULL
@@ -1307,3 +1332,7 @@ Two features that Python and pydantic do not fully support yet would change how 
 |---|---|---|
 | **pydantic supports sentinels** | Python 3.15 has `sentinel()`, but pydantic cannot build a schema for one (checked on pydantic 2.14.4) | `NULL` becomes a sentinel and `Null` is removed. Contracts that use `Null` in an annotation change it to `NULL` (§5.4) |
 | **Python supports inline `TypedDict`s,** and pydantic then supports them too | [PEP 764](https://peps.python.org/pep-0764/) is a draft, and is not in Python 3.15 (checked 2026-12-14) | Nothing in the library. A nested shape could be written where it is used, instead of at the top of the module (§6.8.5) |
+
+## 15. Open questions
+
+- **Type parameters used only by fields.** A base can have a type parameter that no form slot uses, only a field: `class JsonRequestForm[B](RequestForm[Ok])` with `body: Annotated[B, Body()]`. Used without brackets, as `class Request(JsonRequestForm)`, `B` is left unfilled. pydantic then accepts any value for `body`, and pyright, mypy and ty type it as `Any` without reporting it (checked on pydantic 2.14.4, pyright 1.1.414, mypy 2.5.0 and ty 1.4.0). §1's rule covers forms, so reading a request's forms does not see this. Whether such a parameter must be filled too is to be decided when request fields are built.
