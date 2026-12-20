@@ -1,5 +1,7 @@
 from typing import Any, Never, TypeVar, Union, get_args
 
+from pydantic import BaseModel
+
 from .models import RequestForm
 
 
@@ -62,9 +64,32 @@ def _parse_arg(arg: object, param_map: dict[TypeVar, tuple[object, ...]]) -> tup
                 # TODO: Change to ContractError once it exists.
                 raise TypeError("No argument given to parameter.")
         else:
-            parsed_arg += (entry,)
+            parsed_arg += (_resolve_missing_placeholders(entry, param_map),)
 
     return parsed_arg
+
+
+def _resolve_missing_placeholders(
+    entry: object, param_map: dict[TypeVar, tuple[object, ...]]
+) -> object:
+    if not isinstance(entry, type) or not issubclass(entry, BaseModel):
+        return entry
+
+    parameters = entry.__pydantic_generic_metadata__["parameters"]
+
+    if not parameters:
+        return entry
+
+    filled_params: list[Any] = []
+
+    for parameter in parameters:
+        parsed_arg = _parse_arg(parameter, param_map)
+        if not parsed_arg:
+            filled_params.append(Never)
+        else:
+            filled_params.append(Union[parsed_arg])  # noqa: UP007
+
+    return entry[tuple(filled_params)]
 
 
 def _unpack_union(target: object) -> tuple[object, ...]:
