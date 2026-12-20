@@ -1,24 +1,42 @@
-from typing import Any, Never, get_args
+from typing import Any, Never, TypeVar, Union, get_args
 
-from .models import ErrorForm, RequestForm, SuccessForm
+from .models import RequestForm
 
 
 def get_forms(
-    request_class: type[RequestForm],
-) -> tuple[tuple[type[SuccessForm], ...], tuple[type[ErrorForm], ...]]:
+    request_class: type[RequestForm[Any, Any]],
+) -> tuple[tuple[object, ...], tuple[object, ...]]:
     """Return a request class's success forms and error forms, in the order listed.
 
-    The forms are read from the RequestForm[...] the class inherits from. A class that
-    inherits from a bare RequestForm, with no forms filled in, raises TypeError.
-    """
-    for cls in request_class.__mro__:
-        metadata = getattr(cls, "__pydantic_generic_metadata__", None)
+    Walks the request bases in the class's MRO, from the request up to RequestForm[...],
+    skipping mixins and bases with nothing filled in. At each base, every placeholder is
+    replaced by the forms the base below gave it, or by its default. So each base's own forms
+    come after those of the bases below it. Unions are split, Never is dropped and a repeated
+    form keeps its first place. The forms are not checked here.
 
-        if metadata is None:
+    Raises TypeError if a placeholder with no default is left unfilled, or if RequestForm[...]
+    is never reached, as with a bare RequestForm.
+    """
+    param_map: dict[TypeVar, tuple[object, ...]] = {}
+
+    for cls in request_class.__mro__:
+        if not issubclass(cls, RequestForm):
             continue
-        if metadata["origin"] is RequestForm:
-            success, error = metadata["args"]
-            return _unpack_union(success), _unpack_union(error)
+
+        metadata = cls.__pydantic_generic_metadata__
+        origin = metadata["origin"]
+
+        if origin is None:
+            continue
+
+        form_list = [_parse_arg(arg, param_map) for arg in metadata["args"]]
+
+        if origin is RequestForm:
+            return (tuple(dict.fromkeys(form_list[0])), tuple(dict.fromkeys(form_list[1])))
+
+        param_map = dict(
+            zip(origin.__pydantic_generic_metadata__["parameters"], form_list, strict=True)
+        )
 
     # TODO: raise ContractError once it exists.
     raise TypeError(
@@ -26,15 +44,38 @@ def get_forms(
     )
 
 
-def _unpack_union(target: object) -> tuple[Any, ...]:
-    """Return the forms in one slot of RequestForm[...] as a tuple.
+def _parse_arg(arg: object, param_map: dict[TypeVar, tuple[object, ...]]) -> tuple[object, ...]:
+    """Return the forms in one slot of a request base, with its placeholders filled in.
 
-    A union gives each non-Never class in it, a single class gives itself, and Never gives nothing.
+    A placeholder takes the forms param_map holds for it, or else its default, which is
+    filled in the same way. A placeholder with neither raises TypeError.
     """
-    if target is Never:
-        return ()
+    parsed_arg: tuple[object, ...] = ()
 
-    inner = get_args(target)
-    if not inner:
-        return (target,)
-    return tuple(form for form in inner if form is not Never)
+    for entry in _unpack_union(arg):
+        if isinstance(entry, TypeVar):
+            if entry in param_map:
+                parsed_arg += param_map[entry]
+            elif entry.has_default():
+                parsed_arg += _parse_arg(entry.__default__, param_map)
+            else:
+                # TODO: Change to ContractError once it exists.
+                raise TypeError("No argument given to parameter.")
+        else:
+            parsed_arg += (entry,)
+
+    return parsed_arg
+
+
+def _unpack_union(target: object) -> tuple[object, ...]:
+    """Return the members of one slot value as a tuple, with Never dropped.
+
+    A union gives its members in the order written. Anything else gives itself, so a generic
+    form such as Page[Item] stays whole.
+    """
+    if isinstance(target, Union):
+        forms = get_args(target)
+    else:
+        forms = (target,)
+
+    return tuple(form for form in forms if form is not Never)

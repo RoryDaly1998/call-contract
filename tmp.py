@@ -1,6 +1,6 @@
 from typing import Never
 
-from call_contract.forms import ErrorForm, RequestForm, SuccessForm
+from call_contract.forms import ErrorForm, RequestForm, SuccessForm, get_forms
 
 
 class Ok(SuccessForm):
@@ -46,3 +46,4 @@ class RequestWithoutErrors(RequestForm[Ok]):
 print(Request.__mro__)
 for cls in Request.__mro__:
     print(getattr(cls, "__pydantic_generic_metadata__", None))
+get_forms(Request)
