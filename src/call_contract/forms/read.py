@@ -1,4 +1,4 @@
-from typing import Any, Never, TypeVar, Union, get_args
+from typing import Any, Never, NoReturn, TypeVar, Union, get_args
 
 from pydantic import BaseModel
 
@@ -14,8 +14,9 @@ def get_forms(
     skipping mixins and bases with nothing filled in. At each base, every placeholder is
     replaced by the forms the base below gave it, or by its default. So each base's own forms
     come after those of the bases below it. Placeholders inside a generic form are filled the
-    same way, so SearchResults[T] becomes SearchResults[Issue]. Unions are split, Never is
-    dropped and a repeated form keeps its first place. The forms are not checked here.
+    same way, so SearchResults[T] becomes SearchResults[Issue]. Unions are split, Never and
+    NoReturn are dropped and a repeated form keeps its first place. The forms are not checked
+    here.
 
     Raises TypeError if a placeholder with no default is left unfilled, if a default leads
     back to itself, or if RequestForm[...] is never reached, as with a bare RequestForm.
@@ -136,14 +137,15 @@ def _resolve_missing_placeholders(
 
 
 def _unpack_union(target: object) -> tuple[object, ...]:
-    """Return the members of one slot value as a tuple, with Never dropped.
+    """Return the members of one slot value as a tuple, with Never and NoReturn dropped.
 
     A union gives its members in the order written. Anything else gives itself, so a generic
-    form such as Page[Item] stays whole.
+    form such as Page[Item] stays whole. NoReturn is dropped like Never, because type checkers
+    treat the two as the same type, though at runtime they are different objects.
     """
     if isinstance(target, Union):
         forms = get_args(target)
     else:
         forms = (target,)
 
-    return tuple(form for form in forms if form is not Never)
+    return tuple(form for form in forms if form is not Never and form is not NoReturn)
