@@ -13,11 +13,12 @@ def get_forms(
     Walks the request bases in the class's MRO, from the request up to RequestForm[...],
     skipping mixins and bases with nothing filled in. At each base, every placeholder is
     replaced by the forms the base below gave it, or by its default. So each base's own forms
-    come after those of the bases below it. Unions are split, Never is dropped and a repeated
-    form keeps its first place. The forms are not checked here.
+    come after those of the bases below it. Placeholders inside a generic form are filled the
+    same way, so SearchResults[T] becomes SearchResults[Issue]. Unions are split, Never is
+    dropped and a repeated form keeps its first place. The forms are not checked here.
 
-    Raises TypeError if a placeholder with no default is left unfilled, or if RequestForm[...]
-    is never reached, as with a bare RequestForm.
+    Raises TypeError if a placeholder with no default is left unfilled, if a default leads
+    back to itself, or if RequestForm[...] is never reached, as with a bare RequestForm.
     """
     param_map: dict[TypeVar, tuple[object, ...]] = {}
 
@@ -34,7 +35,7 @@ def get_forms(
         form_list = [_parse_arg(arg, param_map) for arg in metadata["args"]]
 
         if origin is RequestForm:
-            return (tuple(dict.fromkeys(form_list[0])), tuple(dict.fromkeys(form_list[1])))
+            return _remove_repeats(form_list[0]), _remove_repeats(form_list[1])
 
         param_map = dict(
             zip(origin.__pydantic_generic_metadata__["parameters"], form_list, strict=True)
@@ -46,11 +47,18 @@ def get_forms(
     )
 
 
-def _parse_arg(arg: object, param_map: dict[TypeVar, tuple[object, ...]]) -> tuple[object, ...]:
+def _parse_arg(
+    arg: object,
+    param_map: dict[TypeVar, tuple[object, ...]],
+    defaults_seen: frozenset[TypeVar] = frozenset(),
+) -> tuple[object, ...]:
     """Return the forms in one slot of a request base, with its placeholders filled in.
 
     A placeholder takes the forms param_map holds for it, or else its default, which is
-    filled in the same way. A placeholder with neither raises TypeError.
+    filled in the same way. A placeholder with neither raises TypeError. Any other entry is
+    passed to _resolve_missing_placeholders, which fills placeholders inside generic forms.
+    defaults_seen holds the placeholders whose defaults are being followed on this path, so a
+    default that leads back to itself raises TypeError instead of looping forever.
     """
     parsed_arg: tuple[object, ...] = ()
 
@@ -59,19 +67,49 @@ def _parse_arg(arg: object, param_map: dict[TypeVar, tuple[object, ...]]) -> tup
             if entry in param_map:
                 parsed_arg += param_map[entry]
             elif entry.has_default():
-                parsed_arg += _parse_arg(entry.__default__, param_map)
+                if entry in defaults_seen:
+                    # TODO: Change to ContractError once it exists.
+                    raise TypeError(f"The default of {entry.__name__} leads back to itself.")
+                parsed_arg += _parse_arg(entry.__default__, param_map, defaults_seen | {entry})
             else:
                 # TODO: Change to ContractError once it exists.
-                raise TypeError("No argument given to parameter.")
+                raise TypeError(
+                    f"Placeholder {entry.__name__} is left unfilled and has no default. Fill it "
+                    "in with square brackets where its class is used, or give it a default."
+                )
         else:
-            parsed_arg += (_resolve_missing_placeholders(entry, param_map),)
+            parsed_arg += (_resolve_missing_placeholders(entry, param_map, defaults_seen),)
 
     return parsed_arg
 
 
+def _remove_repeats(forms: tuple[object, ...]) -> tuple[object, ...]:
+    """Return the forms with each repeat removed, keeping the first place of each.
+
+    Forms are compared with ==, not by hash, so a value that cannot be hashed, such as
+    Annotated[Ok, {"x": 1}], is kept for Contract to reject rather than raising here.
+    """
+    unique_forms: list[object] = []
+
+    for form in forms:
+        if form not in unique_forms:
+            unique_forms.append(form)
+
+    return tuple(unique_forms)
+
+
 def _resolve_missing_placeholders(
-    entry: object, param_map: dict[TypeVar, tuple[object, ...]]
+    entry: object,
+    param_map: dict[TypeVar, tuple[object, ...]],
+    defaults_seen: frozenset[TypeVar],
 ) -> object:
+    """Return a generic form with the placeholders left inside it filled in.
+
+    SearchResults[T], with T holding Issue in param_map, gives SearchResults[Issue]. Each
+    placeholder is filled by _parse_arg. Several forms become a union, and no forms become
+    Never, which pydantic rejects if the form cannot use it. An entry that is not a pydantic
+    class, or has no placeholders left, is returned unchanged.
+    """
     if not isinstance(entry, type) or not issubclass(entry, BaseModel):
         return entry
 
@@ -83,7 +121,8 @@ def _resolve_missing_placeholders(
     filled_params: list[Any] = []
 
     for parameter in parameters:
-        parsed_arg = _parse_arg(parameter, param_map)
+        parsed_arg = _parse_arg(parameter, param_map, defaults_seen)
+
         if not parsed_arg:
             filled_params.append(Never)
         else:
