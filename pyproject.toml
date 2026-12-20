@@ -20,6 +20,9 @@ build-backend = "uv_build"
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = ["--strict-markers", "--import-mode=importlib"]
+markers = [
+    "integration: runs the real code together, with no collaborators mocked (deselect with -m \"not integration\")",
+]
 
 [tool.ruff]
 line-length = 100

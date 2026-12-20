@@ -1304,7 +1304,9 @@ src/call_contract/
   matching.py        # the order of §7: reading the body and choosing the form; never imports httpx2
   client.py          # Client: build the HTTP request, send it, hand the response to matching, return or raise
   exceptions.py      # ContractError, CallFailed, UnexpectedResponse
-tests/               # mirrors src/; unit tests with httpx2.MockTransport
+tests/
+  unit/              # mirrors src/; every collaborator mocked
+  integration/       # mirrors src/; the real code run together, with httpx2.MockTransport
 ```
 
 ### 12.1 A transport-neutral core
