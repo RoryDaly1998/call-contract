@@ -57,69 +57,7 @@ def get_forms(
     )
 
 
-def _parse_arg(
-    arg: object,
-    param_map: dict[TypeVar, tuple[object, ...]],
-    defaults_seen: frozenset[TypeVar] = frozenset(),
-) -> tuple[object, ...]:
-    """Return the forms in one slot of a request base, with its type parameters filled in.
-
-    A type parameter takes the forms param_map holds for it, or else its default, which is
-    filled in the same way. A type parameter with neither raises TypeError. Any other entry
-    is passed to _resolve_missing_placeholders, which fills the type parameters inside
-    generic forms. defaults_seen holds the type parameters whose defaults are being followed
-    on this path, so a default that leads back to itself raises TypeError instead of looping
-    forever.
-    """
-    parsed_arg: tuple[object, ...] = ()
-
-    for entry in _unpack_union(arg):
-        if isinstance(entry, TypeVar):
-            if entry in param_map:
-                # The layer below filled this type parameter, so use its forms.
-                parsed_arg += param_map[entry]
-            elif entry.has_default():
-                if entry in defaults_seen:
-                    # If a default is seen twice then the code loops and so is recursive.
-                    # TODO: Change to ContractError once it exists.
-                    raise TypeError(
-                        f"The default of type parameter {entry.__name__} leads back to itself, "
-                        "so it can never be filled. Fill it in with square brackets, or give it "
-                        "a default that ends in a form."
-                    )
-                # Fill the default the same way, since it can be a union,
-                # another type parameter or a generic form.
-                parsed_arg += _parse_arg(entry.__default__, param_map, defaults_seen | {entry})
-            else:
-                # Nothing filled this type parameter and it has no default.
-                # TODO: Change to ContractError once it exists.
-                raise TypeError(
-                    f"Type parameter {entry.__name__} is left unfilled and has no default. Fill "
-                    "it in with square brackets where its class is used, or give it a default."
-                )
-        else:
-            # Fill unresolved type parameters such as those in a nested generic form.
-            parsed_arg += (_resolve_missing_placeholders(entry, param_map, defaults_seen),)
-
-    return parsed_arg
-
-
-def _remove_repeats(forms: tuple[object, ...]) -> tuple[object, ...]:
-    """Return the forms with each repeat removed, keeping the first place of each.
-
-    Forms are compared with ==, not by hash, so a value that cannot be hashed, such as
-    Annotated[Ok, {"x": 1}], is kept for Contract to reject rather than raising here.
-    """
-    unique_forms: list[object] = []
-
-    for form in forms:
-        if form not in unique_forms:
-            unique_forms.append(form)
-
-    return tuple(unique_forms)
-
-
-def _resolve_missing_placeholders(
+def _fill_generic_form(
     entry: object,
     param_map: dict[TypeVar, tuple[object, ...]],
     defaults_seen: frozenset[TypeVar],
@@ -171,6 +109,68 @@ def _resolve_missing_placeholders(
     all_args = filled_entry.__pydantic_generic_metadata__["args"]
 
     return generic_class[all_args]
+
+
+def _parse_arg(
+    arg: object,
+    param_map: dict[TypeVar, tuple[object, ...]],
+    defaults_seen: frozenset[TypeVar] = frozenset(),
+) -> tuple[object, ...]:
+    """Return the forms in one slot of a request base, with its type parameters filled in.
+
+    A type parameter takes the forms param_map holds for it, or else its default, which is
+    filled in the same way. A type parameter with neither raises TypeError. Any other entry
+    is passed to _fill_generic_form, which fills the type parameters inside
+    generic forms. defaults_seen holds the type parameters whose defaults are being followed
+    on this path, so a default that leads back to itself raises TypeError instead of looping
+    forever.
+    """
+    parsed_arg: tuple[object, ...] = ()
+
+    for entry in _unpack_union(arg):
+        if isinstance(entry, TypeVar):
+            if entry in param_map:
+                # The layer below filled this type parameter, so use its forms.
+                parsed_arg += param_map[entry]
+            elif entry.has_default():
+                if entry in defaults_seen:
+                    # If a default is seen twice then the code loops and so is recursive.
+                    # TODO: Change to ContractError once it exists.
+                    raise TypeError(
+                        f"The default of type parameter {entry.__name__} leads back to itself, "
+                        "so it can never be filled. Fill it in with square brackets, or give it "
+                        "a default that ends in a form."
+                    )
+                # Fill the default the same way, since it can be a union,
+                # another type parameter or a generic form.
+                parsed_arg += _parse_arg(entry.__default__, param_map, defaults_seen | {entry})
+            else:
+                # Nothing filled this type parameter and it has no default.
+                # TODO: Change to ContractError once it exists.
+                raise TypeError(
+                    f"Type parameter {entry.__name__} is left unfilled and has no default. Fill "
+                    "it in with square brackets where its class is used, or give it a default."
+                )
+        else:
+            # Fill unresolved type parameters such as those in a nested generic form.
+            parsed_arg += (_fill_generic_form(entry, param_map, defaults_seen),)
+
+    return parsed_arg
+
+
+def _remove_repeats(forms: tuple[object, ...]) -> tuple[object, ...]:
+    """Return the forms with each repeat removed, keeping the first place of each.
+
+    Forms are compared with ==, not by hash, so a value that cannot be hashed, such as
+    Annotated[Ok, {"x": 1}], is kept for Contract to reject rather than raising here.
+    """
+    unique_forms: list[object] = []
+
+    for form in forms:
+        if form not in unique_forms:
+            unique_forms.append(form)
+
+    return tuple(unique_forms)
 
 
 def _unpack_union(target: object) -> tuple[object, ...]:

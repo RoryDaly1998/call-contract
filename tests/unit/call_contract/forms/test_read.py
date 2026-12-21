@@ -7,9 +7,9 @@ from pydantic import BaseModel, PydanticSchemaGenerationError
 
 from call_contract.forms import RequestForm
 from call_contract.forms.read import (
+    _fill_generic_form,
     _parse_arg,
     _remove_repeats,
-    _resolve_missing_placeholders,
     _unpack_union,
     get_forms,
 )
@@ -187,6 +187,113 @@ class TestGetForms:
         parse_arg.assert_not_called()
 
 
+class TestFillGenericForm:
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            list[Ok],
+            Annotated[Ok, 1],
+            Literal["x"],
+            None,
+            "Ok",
+            int,
+            PlainMixin,
+            GenericMixin,
+            Any,
+            Ok,
+            SearchResults[Issue],
+            BaseModel,
+        ],
+        ids=[
+            "list",
+            "annotated",
+            "literal",
+            "none",
+            "string",
+            "builtin_class",
+            "plain_class",
+            "non_pydantic_generic",
+            "any",
+            "form",
+            "filled_generic_form",
+            "base_model",
+        ],
+    )
+    def test_returns_entry_without_placeholders_unchanged(self, parse_arg, entry):
+        assert _fill_generic_form(entry, {}, frozenset()) is entry
+
+    @pytest.mark.parametrize(
+        "entry",
+        [list[Ok], "Ok", int, Ok, SearchResults[Issue]],
+        ids=["list", "string", "builtin_class", "form", "filled_generic_form"],
+    )
+    def test_parses_nothing_for_entry_without_placeholders(self, parse_arg, entry):
+        _fill_generic_form(entry, {}, frozenset())
+        parse_arg.assert_not_called()
+
+    def test_parses_placeholder_with_map_and_defaults_seen(self, parse_arg):
+        param_map = dict[TypeVar, tuple[object, ...]]({T: (Issue,)})
+        defaults_seen = frozenset({U})
+        _fill_generic_form(SearchResults[T], param_map, defaults_seen)
+        parse_arg.assert_called_once_with(T, param_map, defaults_seen)
+
+    def test_parses_only_placeholders_left(self, parse_arg):
+        parse_arg.side_effect = None
+        parse_arg.return_value = (User,)
+        _fill_generic_form(Pair[Issue, T], {}, frozenset())
+        parse_arg.assert_called_once_with(T, {}, frozenset())
+
+    def test_parses_each_placeholder_in_order(self, parse_arg):
+        parse_arg.side_effect = None
+        parse_arg.return_value = (Issue,)
+        _fill_generic_form(Pair[T, U], {}, frozenset())
+        assert parse_arg.call_args_list == [call(T, {}, frozenset()), call(U, {}, frozenset())]
+
+    def test_parses_own_placeholder_of_bare_generic_form(self, parse_arg):
+        parse_arg.side_effect = None
+        parse_arg.return_value = (Issue,)
+        _fill_generic_form(SearchResults, {}, frozenset())
+        parse_arg.assert_called_once_with(SearchResults.__type_params__[0], {}, frozenset())
+
+    def test_propagates_parse_error(self, parse_arg):
+        parse_arg.side_effect = TypeError("left unfilled")
+        with pytest.raises(TypeError, match="left unfilled"):
+            _fill_generic_form(SearchResults[T], {}, frozenset())
+
+    @pytest.mark.parametrize(
+        ("entry", "parsed", "expected"),
+        [
+            (Opt[T], [()], Opt[Never]),
+            (SearchResults[T], [(Issue,)], SearchResults[Issue]),
+            (SearchResults[T], [(Issue, User)], SearchResults[Issue | User]),
+            (Pair[T, U], [(Issue,), (User,)], Pair[Issue, User]),
+            (Pair[T, U], [(), (User,)], Pair[Never, User]),
+            (Pair[Issue, T], [(User,)], Pair[Issue, User]),
+            (Pages[T], [(Issue,)], Pages[Issue]),
+            (Paginated[T], [(int,)], Paginated[int]),
+        ],
+        ids=[
+            "no_forms_where_never_fits",
+            "one_form",
+            "several_forms",
+            "two_placeholders",
+            "no_forms_then_one_form",
+            "partly_filled",
+            "nested",
+            "pydantic_model_that_is_not_a_form",
+        ],
+    )
+    def test_fills_placeholders(self, parse_arg, entry, parsed, expected):
+        parse_arg.side_effect = parsed
+        assert _fill_generic_form(entry, {}, frozenset()) is expected
+
+    def test_propagates_pydantic_error_where_never_does_not_fit(self, parse_arg):
+        parse_arg.side_effect = None
+        parse_arg.return_value = ()
+        with pytest.raises(PydanticSchemaGenerationError):
+            _fill_generic_form(SearchResults[T], {}, frozenset())
+
+
 class TestParseArg:
     @pytest.fixture(autouse=True)
     def unpack_union(self, mocker):
@@ -196,9 +303,9 @@ class TestParseArg:
         )
 
     @pytest.fixture(autouse=True)
-    def resolve(self, mocker):
+    def fill_generic_form(self, mocker):
         return mocker.patch(
-            "call_contract.forms.read._resolve_missing_placeholders",
+            "call_contract.forms.read._fill_generic_form",
             side_effect=lambda entry, param_map, defaults_seen: entry,
         )
 
@@ -306,22 +413,20 @@ class TestParseArg:
         with pytest.raises(TypeError, match="Type parameter T is left unfilled"):
             _parse_arg(T, {})
 
-    def test_resolves_entries_that_are_not_type_parameters(self, resolve):
+    def test_passes_other_entries_to_fill_generic_form(self, fill_generic_form):
         param_map = dict[TypeVar, tuple[object, ...]]({T: (Ok,)})
         defaults_seen = frozenset({U})
         _parse_arg(SearchResults[T], param_map, defaults_seen)
-        resolve.assert_called_once_with(SearchResults[T], param_map, defaults_seen)
+        fill_generic_form.assert_called_once_with(SearchResults[T], param_map, defaults_seen)
 
-    @pytest.mark.parametrize(
-        "resolved", [SearchResults[Issue], (Ok, Pending)], ids=["form", "tuple"]
-    )
-    def test_adds_resolved_entry_as_one_item(self, resolve, resolved):
-        resolve.side_effect = None
-        resolve.return_value = resolved
-        assert _parse_arg(SearchResults[T], {}) == (resolved,)
+    @pytest.mark.parametrize("filled", [SearchResults[Issue], (Ok, Pending)], ids=["form", "tuple"])
+    def test_adds_filled_entry_as_one_item(self, fill_generic_form, filled):
+        fill_generic_form.side_effect = None
+        fill_generic_form.return_value = filled
+        assert _parse_arg(SearchResults[T], {}) == (filled,)
 
-    def test_propagates_resolve_error(self, resolve):
-        resolve.side_effect = PydanticSchemaGenerationError("cannot build")
+    def test_propagates_fill_error(self, fill_generic_form):
+        fill_generic_form.side_effect = PydanticSchemaGenerationError("cannot build")
         with pytest.raises(PydanticSchemaGenerationError, match="cannot build"):
             _parse_arg(SearchResults[T], {})
 
@@ -372,113 +477,6 @@ class TestRemoveRepeats:
 
     def test_removes_repeated_unhashable_form(self):
         assert len(_remove_repeats((Annotated[Ok, {"x": 1}], Annotated[Ok, {"x": 1}]))) == 1
-
-
-class TestResolveMissingPlaceholders:
-    @pytest.mark.parametrize(
-        "entry",
-        [
-            list[Ok],
-            Annotated[Ok, 1],
-            Literal["x"],
-            None,
-            "Ok",
-            int,
-            PlainMixin,
-            GenericMixin,
-            Any,
-            Ok,
-            SearchResults[Issue],
-            BaseModel,
-        ],
-        ids=[
-            "list",
-            "annotated",
-            "literal",
-            "none",
-            "string",
-            "builtin_class",
-            "plain_class",
-            "non_pydantic_generic",
-            "any",
-            "form",
-            "filled_generic_form",
-            "base_model",
-        ],
-    )
-    def test_returns_entry_without_placeholders_unchanged(self, parse_arg, entry):
-        assert _resolve_missing_placeholders(entry, {}, frozenset()) is entry
-
-    @pytest.mark.parametrize(
-        "entry",
-        [list[Ok], "Ok", int, Ok, SearchResults[Issue]],
-        ids=["list", "string", "builtin_class", "form", "filled_generic_form"],
-    )
-    def test_parses_nothing_for_entry_without_placeholders(self, parse_arg, entry):
-        _resolve_missing_placeholders(entry, {}, frozenset())
-        parse_arg.assert_not_called()
-
-    def test_parses_placeholder_with_map_and_defaults_seen(self, parse_arg):
-        param_map = dict[TypeVar, tuple[object, ...]]({T: (Issue,)})
-        defaults_seen = frozenset({U})
-        _resolve_missing_placeholders(SearchResults[T], param_map, defaults_seen)
-        parse_arg.assert_called_once_with(T, param_map, defaults_seen)
-
-    def test_parses_only_placeholders_left(self, parse_arg):
-        parse_arg.side_effect = None
-        parse_arg.return_value = (User,)
-        _resolve_missing_placeholders(Pair[Issue, T], {}, frozenset())
-        parse_arg.assert_called_once_with(T, {}, frozenset())
-
-    def test_parses_each_placeholder_in_order(self, parse_arg):
-        parse_arg.side_effect = None
-        parse_arg.return_value = (Issue,)
-        _resolve_missing_placeholders(Pair[T, U], {}, frozenset())
-        assert parse_arg.call_args_list == [call(T, {}, frozenset()), call(U, {}, frozenset())]
-
-    def test_parses_own_placeholder_of_bare_generic_form(self, parse_arg):
-        parse_arg.side_effect = None
-        parse_arg.return_value = (Issue,)
-        _resolve_missing_placeholders(SearchResults, {}, frozenset())
-        parse_arg.assert_called_once_with(SearchResults.__type_params__[0], {}, frozenset())
-
-    def test_propagates_parse_error(self, parse_arg):
-        parse_arg.side_effect = TypeError("left unfilled")
-        with pytest.raises(TypeError, match="left unfilled"):
-            _resolve_missing_placeholders(SearchResults[T], {}, frozenset())
-
-    @pytest.mark.parametrize(
-        ("entry", "parsed", "expected"),
-        [
-            (Opt[T], [()], Opt[Never]),
-            (SearchResults[T], [(Issue,)], SearchResults[Issue]),
-            (SearchResults[T], [(Issue, User)], SearchResults[Issue | User]),
-            (Pair[T, U], [(Issue,), (User,)], Pair[Issue, User]),
-            (Pair[T, U], [(), (User,)], Pair[Never, User]),
-            (Pair[Issue, T], [(User,)], Pair[Issue, User]),
-            (Pages[T], [(Issue,)], Pages[Issue]),
-            (Paginated[T], [(int,)], Paginated[int]),
-        ],
-        ids=[
-            "no_forms_where_never_fits",
-            "one_form",
-            "several_forms",
-            "two_placeholders",
-            "no_forms_then_one_form",
-            "partly_filled",
-            "nested",
-            "pydantic_model_that_is_not_a_form",
-        ],
-    )
-    def test_fills_placeholders(self, parse_arg, entry, parsed, expected):
-        parse_arg.side_effect = parsed
-        assert _resolve_missing_placeholders(entry, {}, frozenset()) is expected
-
-    def test_propagates_pydantic_error_where_never_does_not_fit(self, parse_arg):
-        parse_arg.side_effect = None
-        parse_arg.return_value = ()
-        with pytest.raises(PydanticSchemaGenerationError):
-            _resolve_missing_placeholders(SearchResults[T], {}, frozenset())
 
 
 class TestUnpackUnion:
