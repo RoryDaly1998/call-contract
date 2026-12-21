@@ -6,88 +6,88 @@ from pydantic import BaseModel
 from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 
 
-class Ok(SuccessForm):
+class FirstSuccess(SuccessForm):
     pass
 
 
-class Pending(SuccessForm):
+class SecondSuccess(SuccessForm):
     pass
 
 
-class NotFound(ErrorForm):
+class FirstError(ErrorForm):
     pass
 
 
-class TimeOut(ErrorForm):
+class SecondError(ErrorForm):
     pass
 
 
-class RateLimited(ErrorForm):
+class ThirdError(ErrorForm):
     pass
 
 
-class GitHubError(ErrorForm):
+class SharedError(ErrorForm):
     pass
 
 
-class IssuesDisabled(ErrorForm):
+class SecondSharedError(ErrorForm):
     pass
 
 
-class Issue(TypedDict):
+class FirstItem(TypedDict):
     number: int
     title: str
 
 
-class User(TypedDict):
+class SecondItem(TypedDict):
     login: str
 
 
-class SearchResults[T](SuccessForm):
+class GenericForm[T](SuccessForm):
     total_count: int
     items: list[T]
 
 
-class Pair[A, B](SuccessForm):
+class TwoParameterForm[A, B](SuccessForm):
     first: A | None = None
     second: B
 
 
-class Opt[T](SuccessForm):
+class OptionalFieldForm[T](SuccessForm):
     value: T | None = None
 
 
-class Pages[T](SuccessForm):
-    pages: list[SearchResults[T]]
+class NestedGenericForm[T](SuccessForm):
+    pages: list[GenericForm[T]]
 
 
-class ApiError[T](ErrorForm):
+class GenericErrorForm[T](ErrorForm):
     detail: T
 
 
-class PlainMixin:
+class PlainClass:
     pass
 
 
-class GenericMixin[T]:
+class GenericClass[T]:
     pass
 
 
-class Paginated[T](BaseModel):
+class GenericModel[T](BaseModel):
     cursor: T | None = None
 
 
-class GitHubRequestForm[S: SuccessForm, E: ErrorForm = Never](RequestForm[S, E | GitHubError]):
+class SharedErrorRequestForm[S: SuccessForm, E: ErrorForm = Never](RequestForm[S, E | SharedError]):
     pass
 
 
-class IssuesRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    GitHubRequestForm[S, E | IssuesDisabled]
+class TwoSharedErrorsRequestForm[S: SuccessForm, E: ErrorForm = Never](
+    SharedErrorRequestForm[S, E | SecondSharedError]
 ):
     pass
 
 
-class OkRequestForm[E: ErrorForm = Never](RequestForm[Ok, E | GitHubError]):
+class FixedSuccessRequestForm[E: ErrorForm = Never](RequestForm[FirstSuccess, E | SharedError]):
     pass
 
 

@@ -4,27 +4,27 @@ from pydantic import BaseModel
 
 from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 from tests.helpers import (
-    ApiError,
-    GitHubError,
-    GitHubRequestForm,
-    Issue,
-    IssuesDisabled,
-    NotFound,
-    Ok,
-    OkRequestForm,
-    Opt,
-    Pages,
-    Paginated,
-    Pair,
-    Pending,
-    RateLimited,
-    SearchResults,
-    TimeOut,
-    User,
+    FirstError,
+    FirstItem,
+    FirstSuccess,
+    FixedSuccessRequestForm,
+    GenericErrorForm,
+    GenericForm,
+    GenericModel,
+    NestedGenericForm,
+    OptionalFieldForm,
+    SecondError,
+    SecondItem,
+    SecondSharedError,
+    SecondSuccess,
+    SharedError,
+    SharedErrorRequestForm,
+    ThirdError,
+    TwoParameterForm,
 )
 
 if TYPE_CHECKING:
-    from tests.helpers import Ok as TypeCheckingOnlyForm
+    from tests.helpers import FirstSuccess as TypeCheckingOnlyForm
 
 
 class LayerOneError(ErrorForm):
@@ -43,14 +43,14 @@ class LayerFourError(ErrorForm):
     pass
 
 
-class TimeOutRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    RequestForm[S, E | TimeOut | NotFound]
+class AddsTwoErrorsRequestForm[S: SuccessForm, E: ErrorForm = Never](
+    RequestForm[S, E | SecondError | FirstError]
 ):
     pass
 
 
-class RateLimitedRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    TimeOutRequestForm[S, E | RateLimited]
+class AddsThirdErrorRequestForm[S: SuccessForm, E: ErrorForm = Never](
+    AddsTwoErrorsRequestForm[S, E | ThirdError]
 ):
     pass
 
@@ -77,57 +77,62 @@ class LayerFourRequestForm[S: SuccessForm, E: ErrorForm = Never](
     pass
 
 
-class PendingRequestForm[S: SuccessForm, E: ErrorForm = Never](GitHubRequestForm[S | Pending, E]):
+class AddsSuccessRequestForm[S: SuccessForm, E: ErrorForm = Never](
+    SharedErrorRequestForm[S | SecondSuccess, E]
+):
     pass
 
 
 class SharedBeforeAddedRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    GitHubRequestForm[S, E | GitHubError | IssuesDisabled]
+    SharedErrorRequestForm[S, E | SharedError | SecondSharedError]
 ):
     pass
 
 
 class SharedFirstRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    GitHubRequestForm[S, GitHubError | E]
+    SharedErrorRequestForm[S, SharedError | E]
 ):
     pass
 
 
-class OkGitHubRequestForm(GitHubRequestForm[Ok]):
+class NonGenericRequestForm(SharedErrorRequestForm[FirstSuccess]):
     pass
 
 
-class UnionDefaultRequestForm[S: SuccessForm, E: ErrorForm = NotFound | TimeOut](RequestForm[S, E]):
-    pass
-
-
-class AllDefaultsRequestForm[S: SuccessForm = Ok, E: ErrorForm = NotFound | TimeOut](
+class UnionDefaultRequestForm[S: SuccessForm, E: ErrorForm = FirstError | SecondError](
     RequestForm[S, E]
 ):
     pass
 
 
-class ChainedDefaultsRequestForm[E1: ErrorForm = NotFound, E2: ErrorForm = E1](
-    RequestForm[Ok, E1 | E2 | TimeOut]
+class AllDefaultsRequestForm[
+    S: SuccessForm = FirstSuccess,
+    E: ErrorForm = FirstError | SecondError,
+](RequestForm[S, E]):
+    pass
+
+
+class ChainedDefaultsRequestForm[E1: ErrorForm = FirstError, E2: ErrorForm = E1](
+    RequestForm[FirstSuccess, E1 | E2 | SecondError]
 ):
     pass
 
 
-class GenericFormDefaultRequestForm[S: SuccessForm = SearchResults[Issue]](RequestForm[S]):
+class GenericFormDefaultRequestForm[S: SuccessForm = GenericForm[FirstItem]](RequestForm[S]):
     pass
 
 
 class NoReturnDefaultRequestForm[S: SuccessForm, E: ErrorForm = NoReturn](
-    RequestForm[S, E | GitHubError]
+    RequestForm[S, E | SharedError]
 ):
     pass
 
 
-class OkMiddleRequestForm(OkRequestForm):
+class BareMiddleRequestForm(FixedSuccessRequestForm):
     pass
 
 
-class UnrelatedParameterRequestForm[X, E: ErrorForm = Never](OkRequestForm[E]):
+class UnrelatedParameterRequestForm[X, E: ErrorForm = Never](FixedSuccessRequestForm[E]):
     pass
 
 
@@ -145,53 +150,55 @@ class ThreeStepLoopRequestForm[A: SuccessForm = C, B: SuccessForm = A, C: Succes
     pass
 
 
-class UnionLoopRequestForm[S: SuccessForm = S | Ok](RequestForm[S]):
+class UnionLoopRequestForm[S: SuccessForm = S | FirstSuccess](RequestForm[S]):
     pass
 
 
-class GenericFormLoopRequestForm[S: SuccessForm = SearchResults[S]](RequestForm[S]):
+class GenericFormLoopRequestForm[S: SuccessForm = GenericForm[S]](RequestForm[S]):
     pass
 
 
-class FieldsMixin(BaseModel):
+class FieldsModel(BaseModel):
     page: int = 1
 
 
-class PaginatedFirstRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    Paginated[int], GitHubRequestForm[S, E]
+class GenericModelFirstRequestForm[S: SuccessForm, E: ErrorForm = Never](
+    GenericModel[int], SharedErrorRequestForm[S, E]
 ):
     pass
 
 
-class PaginatedLastRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    GitHubRequestForm[S, E], Paginated[int]
+class GenericModelLastRequestForm[S: SuccessForm, E: ErrorForm = Never](
+    SharedErrorRequestForm[S, E], GenericModel[int]
 ):
     pass
 
 
-class FieldsMixinRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    FieldsMixin, GitHubRequestForm[S, E]
+class FieldsModelRequestForm[S: SuccessForm, E: ErrorForm = Never](
+    FieldsModel, SharedErrorRequestForm[S, E]
 ):
     pass
 
 
-class SearchRequestForm[T](RequestForm[SearchResults[T], GitHubError]):
+class GenericFormRequestForm[T](RequestForm[GenericForm[T], SharedError]):
     pass
 
 
-class PagesRequestForm[T](RequestForm[Pages[T]]):
+class NestedGenericFormRequestForm[T](RequestForm[NestedGenericForm[T]]):
     pass
 
 
-class PairRequestForm[A, B](RequestForm[Pair[A, B]]):
+class TwoParameterFormRequestForm[A, B](RequestForm[TwoParameterForm[A, B]]):
     pass
 
 
-class PartialPairRequestForm[B](RequestForm[Pair[Issue, B]]):
+class PartlyFilledFormRequestForm[B](RequestForm[TwoParameterForm[FirstItem, B]]):
     pass
 
 
-class PartialRepeatRequestForm[B](RequestForm[Pair[Issue, B] | Pair[Issue, User]]):
+class PartlyFilledRepeatRequestForm[B](
+    RequestForm[TwoParameterForm[FirstItem, B] | TwoParameterForm[FirstItem, SecondItem]]
+):
     pass
 
 
@@ -199,31 +206,31 @@ class PassThroughRequestForm[S: SuccessForm](RequestForm[S]):
     pass
 
 
-class OuterSearchRequestForm[T](PassThroughRequestForm[SearchResults[T]]):
+class OuterGenericFormRequestForm[T](PassThroughRequestForm[GenericForm[T]]):
     pass
 
 
-class FormOrResultsRequestForm[S: SuccessForm](RequestForm[S | SearchResults[S]]):
+class FormOrGenericFormRequestForm[S: SuccessForm](RequestForm[S | GenericForm[S]]):
     pass
 
 
-class RepeatAfterFillRequestForm[T](RequestForm[SearchResults[T] | SearchResults[Issue]]):
+class RepeatAfterFillRequestForm[T](RequestForm[GenericForm[T] | GenericForm[FirstItem]]):
     pass
 
 
-class ApiErrorRequestForm[T](RequestForm[Ok, ApiError[T]]):
+class GenericErrorFormRequestForm[T](RequestForm[FirstSuccess, GenericErrorForm[T]]):
     pass
 
 
-class DefaultedSearchResults[T = Issue](SuccessForm):
+class DefaultedGenericForm[T = FirstItem](SuccessForm):
     items: list[T]
 
 
-class DefaultItemRequestForm[T = Issue](RequestForm[SearchResults[T]]):
+class DefaultItemRequestForm[T = FirstItem](RequestForm[GenericForm[T]]):
     pass
 
 
-class OptRequestForm[T](RequestForm[Opt[T]]):
+class OptionalFieldFormRequestForm[T](RequestForm[OptionalFieldForm[T]]):
     pass
 
 

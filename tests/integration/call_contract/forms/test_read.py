@@ -6,62 +6,62 @@ from pydantic import BaseModel, PydanticSchemaGenerationError
 from call_contract.forms import RequestForm
 from call_contract.forms.read import get_forms
 from tests.helpers import (
-    ApiError,
-    GenericMixin,
-    GitHubError,
-    GitHubRequestForm,
-    Issue,
-    IssuesDisabled,
-    IssuesRequestForm,
-    NotFound,
-    Ok,
-    OkRequestForm,
-    Opt,
-    Pages,
-    Pair,
-    Pending,
-    PlainMixin,
-    RateLimited,
-    SearchResults,
-    TimeOut,
-    User,
+    FirstError,
+    FirstItem,
+    FirstSuccess,
+    FixedSuccessRequestForm,
+    GenericClass,
+    GenericErrorForm,
+    GenericForm,
+    NestedGenericForm,
+    OptionalFieldForm,
+    PlainClass,
+    SecondError,
+    SecondItem,
+    SecondSharedError,
+    SecondSuccess,
+    SharedError,
+    SharedErrorRequestForm,
+    ThirdError,
+    TwoParameterForm,
+    TwoSharedErrorsRequestForm,
     build_request,
 )
 from tests.integration.call_contract.forms.helpers import (
+    AddsSuccessRequestForm,
+    AddsThirdErrorRequestForm,
     AllDefaultsRequestForm,
-    ApiErrorRequestForm,
+    BareMiddleRequestForm,
     ChainedDefaultsRequestForm,
-    DefaultedSearchResults,
+    DefaultedGenericForm,
     DefaultItemRequestForm,
-    FieldsMixinRequestForm,
-    FormOrResultsRequestForm,
+    FieldsModelRequestForm,
+    FormOrGenericFormRequestForm,
+    GenericErrorFormRequestForm,
     GenericFormDefaultRequestForm,
     GenericFormLoopRequestForm,
+    GenericFormRequestForm,
+    GenericModelFirstRequestForm,
+    GenericModelLastRequestForm,
     LayerFourError,
     LayerFourRequestForm,
     LayerOneError,
     LayerThreeError,
     LayerTwoError,
     MissingDefaultRequestForm,
+    NestedGenericFormRequestForm,
+    NonGenericRequestForm,
     NoReturnDefaultRequestForm,
-    OkGitHubRequestForm,
-    OkMiddleRequestForm,
-    OptRequestForm,
-    OuterSearchRequestForm,
-    PagesRequestForm,
-    PaginatedFirstRequestForm,
-    PaginatedLastRequestForm,
-    PairRequestForm,
-    PartialPairRequestForm,
-    PartialRepeatRequestForm,
-    PendingRequestForm,
-    RateLimitedRequestForm,
+    OptionalFieldFormRequestForm,
+    OuterGenericFormRequestForm,
+    PartlyFilledFormRequestForm,
+    PartlyFilledRepeatRequestForm,
     RepeatAfterFillRequestForm,
-    SearchRequestForm,
     SelfLoopRequestForm,
     SharedBeforeAddedRequestForm,
     SharedFirstRequestForm,
     ThreeStepLoopRequestForm,
+    TwoParameterFormRequestForm,
     TwoStepLoopRequestForm,
     UnionDefaultRequestForm,
     UnionLoopRequestForm,
@@ -76,22 +76,38 @@ class TestGetFormsPlainRequests:
         ("request_class", "expected"),
         [
             pytest.param(
-                build_request(RequestForm[Ok]), ((Ok,), ()), marks=pytest.mark.doc_example
-            ),
-            (build_request(RequestForm[Ok, NotFound]), ((Ok,), (NotFound,))),
-            pytest.param(
-                build_request(RequestForm[Ok | Pending, NotFound | TimeOut]),
-                ((Ok, Pending), (NotFound, TimeOut)),
+                build_request(RequestForm[FirstSuccess]),
+                ((FirstSuccess,), ()),
                 marks=pytest.mark.doc_example,
             ),
-            (build_request(RequestForm[Ok, Never]), ((Ok,), ())),
-            pytest.param(
-                build_request(RequestForm[Ok, NoReturn]), ((Ok,), ()), marks=pytest.mark.doc_example
+            (
+                build_request(RequestForm[FirstSuccess, FirstError]),
+                ((FirstSuccess,), (FirstError,)),
             ),
-            (build_request(RequestForm[Ok, NotFound | Never]), ((Ok,), (NotFound,))),
-            (build_request(RequestForm[Ok, NotFound | NoReturn]), ((Ok,), (NotFound,))),
-            (build_request(build_request(RequestForm[Ok, NotFound])), ((Ok,), (NotFound,))),
-            (RequestForm[Ok, NotFound], ((Ok,), (NotFound,))),
+            pytest.param(
+                build_request(RequestForm[FirstSuccess | SecondSuccess, FirstError | SecondError]),
+                ((FirstSuccess, SecondSuccess), (FirstError, SecondError)),
+                marks=pytest.mark.doc_example,
+            ),
+            (build_request(RequestForm[FirstSuccess, Never]), ((FirstSuccess,), ())),
+            pytest.param(
+                build_request(RequestForm[FirstSuccess, NoReturn]),
+                ((FirstSuccess,), ()),
+                marks=pytest.mark.doc_example,
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, FirstError | Never]),
+                ((FirstSuccess,), (FirstError,)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, FirstError | NoReturn]),
+                ((FirstSuccess,), (FirstError,)),
+            ),
+            (
+                build_request(build_request(RequestForm[FirstSuccess, FirstError])),
+                ((FirstSuccess,), (FirstError,)),
+            ),
+            (RequestForm[FirstSuccess, FirstError], ((FirstSuccess,), (FirstError,))),
         ],
         ids=[
             "success_only",
@@ -114,38 +130,49 @@ class TestGetFormsStackedBases:
         ("request_class", "expected"),
         [
             pytest.param(
-                build_request(GitHubRequestForm[Ok, NotFound]),
-                ((Ok,), (NotFound, GitHubError)),
+                build_request(SharedErrorRequestForm[FirstSuccess, FirstError]),
+                ((FirstSuccess,), (FirstError, SharedError)),
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
-                build_request(GitHubRequestForm[Ok]),
-                ((Ok,), (GitHubError,)),
+                build_request(SharedErrorRequestForm[FirstSuccess]),
+                ((FirstSuccess,), (SharedError,)),
                 marks=pytest.mark.doc_example,
             ),
             (
-                build_request(GitHubRequestForm[Ok | Pending, NotFound]),
-                ((Ok, Pending), (NotFound, GitHubError)),
+                build_request(SharedErrorRequestForm[FirstSuccess | SecondSuccess, FirstError]),
+                ((FirstSuccess, SecondSuccess), (FirstError, SharedError)),
             ),
             pytest.param(
-                build_request(IssuesRequestForm[Ok, NotFound]),
-                ((Ok,), (NotFound, IssuesDisabled, GitHubError)),
+                build_request(TwoSharedErrorsRequestForm[FirstSuccess, FirstError]),
+                ((FirstSuccess,), (FirstError, SecondSharedError, SharedError)),
                 marks=pytest.mark.doc_example,
             ),
             (
-                build_request(RateLimitedRequestForm[Ok, GitHubError | IssuesDisabled]),
-                ((Ok,), (GitHubError, IssuesDisabled, RateLimited, TimeOut, NotFound)),
-            ),
-            (
-                build_request(LayerFourRequestForm[Ok, NotFound]),
+                build_request(
+                    AddsThirdErrorRequestForm[FirstSuccess, SharedError | SecondSharedError]
+                ),
                 (
-                    (Ok,),
-                    (NotFound, LayerFourError, LayerThreeError, LayerTwoError, LayerOneError),
+                    (FirstSuccess,),
+                    (SharedError, SecondSharedError, ThirdError, SecondError, FirstError),
                 ),
             ),
-            (build_request(OkRequestForm[NotFound]), ((Ok,), (NotFound, GitHubError))),
-            (build_request(PendingRequestForm[Ok]), ((Ok, Pending), (GitHubError,))),
-            (build_request(OkGitHubRequestForm), ((Ok,), (GitHubError,))),
+            (
+                build_request(LayerFourRequestForm[FirstSuccess, FirstError]),
+                (
+                    (FirstSuccess,),
+                    (FirstError, LayerFourError, LayerThreeError, LayerTwoError, LayerOneError),
+                ),
+            ),
+            (
+                build_request(FixedSuccessRequestForm[FirstError]),
+                ((FirstSuccess,), (FirstError, SharedError)),
+            ),
+            (
+                build_request(AddsSuccessRequestForm[FirstSuccess]),
+                ((FirstSuccess, SecondSuccess), (SharedError,)),
+            ),
+            (build_request(NonGenericRequestForm), ((FirstSuccess,), (SharedError,))),
         ],
         ids=[
             "two_layers",
@@ -166,26 +193,30 @@ class TestGetFormsStackedBases:
         ("request_class", "expected"),
         [
             pytest.param(
-                build_request(GitHubRequestForm[Ok, GitHubError | NotFound]),
-                ((Ok,), (GitHubError, NotFound)),
+                build_request(SharedErrorRequestForm[FirstSuccess, SharedError | FirstError]),
+                ((FirstSuccess,), (SharedError, FirstError)),
                 marks=pytest.mark.doc_example,
             ),
             (
-                build_request(SharedFirstRequestForm[Ok, NotFound]),
-                ((Ok,), (GitHubError, NotFound)),
+                build_request(SharedFirstRequestForm[FirstSuccess, FirstError]),
+                ((FirstSuccess,), (SharedError, FirstError)),
             ),
             pytest.param(
-                build_request(SharedBeforeAddedRequestForm[Ok, NotFound]),
-                ((Ok,), (NotFound, GitHubError, IssuesDisabled)),
+                build_request(SharedBeforeAddedRequestForm[FirstSuccess, FirstError]),
+                ((FirstSuccess,), (FirstError, SharedError, SecondSharedError)),
                 marks=pytest.mark.doc_example,
             ),
             (
-                build_request(IssuesRequestForm[Ok, IssuesDisabled | GitHubError]),
-                ((Ok,), (IssuesDisabled, GitHubError)),
+                build_request(
+                    TwoSharedErrorsRequestForm[FirstSuccess, SecondSharedError | SharedError]
+                ),
+                ((FirstSuccess,), (SecondSharedError, SharedError)),
             ),
             (
-                build_request(GitHubRequestForm[Ok | Ok, NotFound | NotFound]),
-                ((Ok,), (NotFound, GitHubError)),
+                build_request(
+                    SharedErrorRequestForm[FirstSuccess | FirstSuccess, FirstError | FirstError]
+                ),
+                ((FirstSuccess,), (FirstError, SharedError)),
             ),
         ],
         ids=[
@@ -205,24 +236,35 @@ class TestGetFormsDefaults:
         ("request_class", "expected"),
         [
             pytest.param(
-                build_request(OkRequestForm), ((Ok,), (GitHubError,)), marks=pytest.mark.doc_example
-            ),
-            (build_request(UnionDefaultRequestForm[Ok]), ((Ok,), (NotFound, TimeOut))),
-            (build_request(AllDefaultsRequestForm), ((Ok,), (NotFound, TimeOut))),
-            pytest.param(
-                build_request(ChainedDefaultsRequestForm),
-                ((Ok,), (NotFound, TimeOut)),
+                build_request(FixedSuccessRequestForm),
+                ((FirstSuccess,), (SharedError,)),
                 marks=pytest.mark.doc_example,
             ),
-            (build_request(ChainedDefaultsRequestForm[TimeOut]), ((Ok,), (TimeOut,))),
             (
-                build_request(ChainedDefaultsRequestForm[NotFound, RateLimited]),
-                ((Ok,), (NotFound, RateLimited, TimeOut)),
+                build_request(UnionDefaultRequestForm[FirstSuccess]),
+                ((FirstSuccess,), (FirstError, SecondError)),
             ),
-            (build_request(GenericFormDefaultRequestForm), ((SearchResults[Issue],), ())),
-            (build_request(NoReturnDefaultRequestForm[Ok]), ((Ok,), (GitHubError,))),
-            (build_request(OkMiddleRequestForm), ((Ok,), (GitHubError,))),
-            (build_request(UnrelatedParameterRequestForm[int]), ((Ok,), (GitHubError,))),
+            (build_request(AllDefaultsRequestForm), ((FirstSuccess,), (FirstError, SecondError))),
+            pytest.param(
+                build_request(ChainedDefaultsRequestForm),
+                ((FirstSuccess,), (FirstError, SecondError)),
+                marks=pytest.mark.doc_example,
+            ),
+            (
+                build_request(ChainedDefaultsRequestForm[SecondError]),
+                ((FirstSuccess,), (SecondError,)),
+            ),
+            (
+                build_request(ChainedDefaultsRequestForm[FirstError, ThirdError]),
+                ((FirstSuccess,), (FirstError, ThirdError, SecondError)),
+            ),
+            (build_request(GenericFormDefaultRequestForm), ((GenericForm[FirstItem],), ())),
+            (
+                build_request(NoReturnDefaultRequestForm[FirstSuccess]),
+                ((FirstSuccess,), (SharedError,)),
+            ),
+            (build_request(BareMiddleRequestForm), ((FirstSuccess,), (SharedError,))),
+            (build_request(UnrelatedParameterRequestForm[int]), ((FirstSuccess,), (SharedError,))),
         ],
         ids=[
             "never_default",
@@ -241,33 +283,34 @@ class TestGetFormsDefaults:
         assert get_forms(request_class) == expected
 
 
-class TestGetFormsMixins:
+class TestGetFormsPlainClasses:
     @pytest.mark.parametrize(
         "request_class",
         [
-            build_request(PlainMixin, GitHubRequestForm[Ok, NotFound]),
-            build_request(GitHubRequestForm[Ok, NotFound], PlainMixin),
-            build_request(GenericMixin[int], GitHubRequestForm[Ok, NotFound]),
+            build_request(PlainClass, SharedErrorRequestForm[FirstSuccess, FirstError]),
+            build_request(SharedErrorRequestForm[FirstSuccess, FirstError], PlainClass),
+            build_request(GenericClass[int], SharedErrorRequestForm[FirstSuccess, FirstError]),
             pytest.param(
-                build_request(PaginatedFirstRequestForm[Ok, NotFound]),
+                build_request(GenericModelFirstRequestForm[FirstSuccess, FirstError]),
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
-                build_request(PaginatedLastRequestForm[Ok, NotFound]), marks=pytest.mark.doc_example
+                build_request(GenericModelLastRequestForm[FirstSuccess, FirstError]),
+                marks=pytest.mark.doc_example,
             ),
-            build_request(FieldsMixinRequestForm[Ok, NotFound]),
+            build_request(FieldsModelRequestForm[FirstSuccess, FirstError]),
         ],
         ids=[
-            "plain_mixin_first",
-            "plain_mixin_last",
-            "generic_mixin",
-            "pydantic_generic_mixin_before_generic_base",
-            "pydantic_generic_mixin_after_generic_base",
-            "mixin_with_fields",
+            "plain_class_first",
+            "plain_class_last",
+            "generic_class",
+            "pydantic_generic_class_before_generic_base",
+            "pydantic_generic_class_after_generic_base",
+            "pydantic_class_with_fields",
         ],
     )
-    def test_ignores_mixins(self, request_class):
-        assert get_forms(request_class) == ((Ok,), (NotFound, GitHubError))
+    def test_ignores_plain_classes(self, request_class):
+        assert get_forms(request_class) == ((FirstSuccess,), (FirstError, SharedError))
 
 
 class TestGetFormsGenericForms:
@@ -275,43 +318,64 @@ class TestGetFormsGenericForms:
         ("request_class", "expected"),
         [
             pytest.param(
-                build_request(SearchRequestForm[Issue]),
-                ((SearchResults[Issue],), (GitHubError,)),
+                build_request(GenericFormRequestForm[FirstItem]),
+                ((GenericForm[FirstItem],), (SharedError,)),
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
-                build_request(SearchRequestForm[Issue | User]),
-                ((SearchResults[Issue | User],), (GitHubError,)),
+                build_request(GenericFormRequestForm[FirstItem | SecondItem]),
+                ((GenericForm[FirstItem | SecondItem],), (SharedError,)),
                 marks=pytest.mark.doc_example,
             ),
             (
-                build_request(SearchRequestForm[Issue | Never]),
-                ((SearchResults[Issue],), (GitHubError,)),
+                build_request(GenericFormRequestForm[FirstItem | Never]),
+                ((GenericForm[FirstItem],), (SharedError,)),
             ),
-            (build_request(PagesRequestForm[Issue]), ((Pages[Issue],), ())),
-            (build_request(PairRequestForm[Issue, User]), ((Pair[Issue, User],), ())),
-            (build_request(PartialPairRequestForm[User]), ((Pair[Issue, User],), ())),
-            (build_request(OuterSearchRequestForm[Issue]), ((SearchResults[Issue],), ())),
-            (build_request(FormOrResultsRequestForm[Ok]), ((Ok, SearchResults[Ok]), ())),
+            (
+                build_request(NestedGenericFormRequestForm[FirstItem]),
+                ((NestedGenericForm[FirstItem],), ()),
+            ),
+            (
+                build_request(TwoParameterFormRequestForm[FirstItem, SecondItem]),
+                ((TwoParameterForm[FirstItem, SecondItem],), ()),
+            ),
+            (
+                build_request(PartlyFilledFormRequestForm[SecondItem]),
+                ((TwoParameterForm[FirstItem, SecondItem],), ()),
+            ),
+            (
+                build_request(OuterGenericFormRequestForm[FirstItem]),
+                ((GenericForm[FirstItem],), ()),
+            ),
+            (
+                build_request(FormOrGenericFormRequestForm[FirstSuccess]),
+                ((FirstSuccess, GenericForm[FirstSuccess]), ()),
+            ),
             pytest.param(
-                build_request(RepeatAfterFillRequestForm[Issue]),
-                ((SearchResults[Issue],), ()),
+                build_request(RepeatAfterFillRequestForm[FirstItem]),
+                ((GenericForm[FirstItem],), ()),
                 marks=pytest.mark.doc_example,
             ),
-            (build_request(PartialRepeatRequestForm[User]), ((Pair[Issue, User],), ())),
-            (build_request(ApiErrorRequestForm[str]), ((Ok,), (ApiError[str],))),
+            (
+                build_request(PartlyFilledRepeatRequestForm[SecondItem]),
+                ((TwoParameterForm[FirstItem, SecondItem],), ()),
+            ),
+            (
+                build_request(GenericErrorFormRequestForm[str]),
+                ((FirstSuccess,), (GenericErrorForm[str],)),
+            ),
             pytest.param(
-                build_request(RequestForm[DefaultedSearchResults]),
-                ((DefaultedSearchResults[Issue],), ()),
+                build_request(RequestForm[DefaultedGenericForm]),
+                ((DefaultedGenericForm[FirstItem],), ()),
                 marks=pytest.mark.doc_example,
             ),
-            (build_request(DefaultItemRequestForm), ((SearchResults[Issue],), ())),
+            (build_request(DefaultItemRequestForm), ((GenericForm[FirstItem],), ())),
             pytest.param(
-                build_request(OptRequestForm[Never]),
-                ((Opt[Never],), ()),
+                build_request(OptionalFieldFormRequestForm[Never]),
+                ((OptionalFieldForm[Never],), ()),
                 marks=pytest.mark.doc_example,
             ),
-            (build_request(RequestForm[SearchResults[Issue]]), ((SearchResults[Issue],), ())),
+            (build_request(RequestForm[GenericForm[FirstItem]]), ((GenericForm[FirstItem],), ())),
         ],
         ids=[
             "one_item_shape",
@@ -339,17 +403,23 @@ class TestGetFormsPassThrough:
     @pytest.mark.parametrize(
         ("request_class", "expected"),
         [
-            (build_request(RequestForm[list[Ok]]), ((list[Ok],), ())),
-            (build_request(RequestForm[Annotated[Ok, 1]]), ((Annotated[Ok, 1],), ())),
+            (build_request(RequestForm[list[FirstSuccess]]), ((list[FirstSuccess],), ())),
             (
-                build_request(RequestForm[Annotated[Ok, {"x": 1}]]),
-                ((Annotated[Ok, {"x": 1}],), ()),
+                build_request(RequestForm[Annotated[FirstSuccess, 1]]),
+                ((Annotated[FirstSuccess, 1],), ()),
+            ),
+            (
+                build_request(RequestForm[Annotated[FirstSuccess, {"x": 1}]]),
+                ((Annotated[FirstSuccess, {"x": 1}],), ()),
             ),
             (build_request(RequestForm[Literal["a"]]), ((Literal["a"],), ())),
-            (build_request(RequestForm[Ok | None]), ((Ok, type(None)), ())),
+            (build_request(RequestForm[FirstSuccess | None]), ((FirstSuccess, type(None)), ())),
             (build_request(RequestForm[BaseModel]), ((BaseModel,), ())),
-            (build_request(RequestForm["Ok"]), (("Ok",), ())),
-            (build_request(RequestForm[Ok, list[NotFound]]), ((Ok,), (list[NotFound],))),
+            (build_request(RequestForm["FirstSuccess"]), (("FirstSuccess",), ())),
+            (
+                build_request(RequestForm[FirstSuccess, list[FirstError]]),
+                ((FirstSuccess,), (list[FirstError],)),
+            ),
         ],
         ids=[
             "list",
@@ -370,9 +440,9 @@ class TestGetFormsErrors:
     @pytest.mark.parametrize(
         ("request_class", "name"),
         [
-            pytest.param(build_request(GitHubRequestForm), "S", marks=pytest.mark.doc_example),
+            pytest.param(build_request(SharedErrorRequestForm), "S", marks=pytest.mark.doc_example),
             pytest.param(
-                build_request(RequestForm[SearchResults]), "T", marks=pytest.mark.doc_example
+                build_request(RequestForm[GenericForm]), "T", marks=pytest.mark.doc_example
             ),
         ],
         ids=["bare_base", "bare_generic_form"],
@@ -403,7 +473,7 @@ class TestGetFormsErrors:
     @pytest.mark.doc_example
     def test_propagates_pydantic_error_where_never_does_not_fit(self):
         with pytest.raises(PydanticSchemaGenerationError):
-            get_forms(build_request(SearchRequestForm[Never]))
+            get_forms(build_request(GenericFormRequestForm[Never]))
 
     @pytest.mark.parametrize(
         ("request_class", "name"),

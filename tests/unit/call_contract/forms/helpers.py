@@ -2,15 +2,15 @@ from typing import Never
 
 from pydantic import BaseModel
 
-from tests.helpers import NotFound, Ok
+from tests.helpers import FirstError, FirstSuccess
 
 
 class TypeParameters[
     T,
     U,
-    D = Ok,
-    FirstDefault = Ok,
-    SecondDefault = NotFound,
+    D = FirstSuccess,
+    FirstDefault = FirstSuccess,
+    SecondDefault = FirstError,
     NeverDefault = Never,
 ](BaseModel):
     pass
@@ -32,11 +32,11 @@ class ThreeStepLoop[A = C, B = A, C = B]:
     pass
 
 
-class TwoStepChain[A = Ok, B = A]:
+class TwoStepChain[A = FirstSuccess, B = A]:
     pass
 
 
-class ThreeStepChain[A = Ok, B = A, C = B]:
+class ThreeStepChain[A = FirstSuccess, B = A, C = B]:
     pass
 
 
