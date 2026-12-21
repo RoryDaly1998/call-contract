@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Generic, Never, NoReturn, TypeVar
+from typing import TYPE_CHECKING, Never, NoReturn
 
 from pydantic import BaseModel
 
@@ -8,6 +8,7 @@ from tests.helpers import (
     GitHubError,
     GitHubRequestForm,
     Issue,
+    IssuesDisabled,
     NotFound,
     Ok,
     OkRequestForm,
@@ -77,6 +78,12 @@ class LayerFourRequestForm[S: SuccessForm, E: ErrorForm = Never](
 
 
 class PendingRequestForm[S: SuccessForm, E: ErrorForm = Never](GitHubRequestForm[S | Pending, E]):
+    pass
+
+
+class SharedBeforeAddedRequestForm[S: SuccessForm, E: ErrorForm = Never](
+    GitHubRequestForm[S, E | GitHubError | IssuesDisabled]
+):
     pass
 
 
@@ -217,27 +224,6 @@ class DefaultItemRequestForm[T = Issue](RequestForm[SearchResults[T]]):
 
 
 class OptRequestForm[T](RequestForm[Opt[T]]):
-    pass
-
-
-LegacyS = TypeVar("LegacyS", bound=SuccessForm)
-LegacyE = TypeVar("LegacyE", bound=ErrorForm, default=Never)
-LegacyT = TypeVar("LegacyT")
-
-
-class LegacyRequestForm(RequestForm[LegacyS, LegacyE | GitHubError], Generic[LegacyS, LegacyE]):
-    pass
-
-
-class LegacySubRequestForm(LegacyRequestForm[LegacyS, LegacyE], Generic[LegacyS, LegacyE]):
-    pass
-
-
-class LegacyResults(SuccessForm, Generic[LegacyT]):
-    items: list[LegacyT]
-
-
-class LegacySearchRequestForm(RequestForm[LegacyResults[LegacyT]], Generic[LegacyT]):
     pass
 
 

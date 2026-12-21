@@ -1326,6 +1326,8 @@ The public interface stays HTTP-only. This is an internal boundary, not a promis
 - **A sample success response.** One response under-describes its shape: fields that happened to be absent are missed, a `null` gives no type, and an empty list gives no element type. A generator would also write `ok: bool` rather than `ok: Literal[True]`, the loose success form §7.2 warns about, so the fields that decide matching always need review.
 - **An `UnexpectedResponse`.** It keeps the whole raw response, so a helper could turn one into a draft `ErrorForm`: call, see what came back unmatched, generate a draft, pin its deciding fields, and add it to the contract.
 
+**Running this document's examples as tests.** Tests that check an example or rule from this document are marked `doc_example`, so `uv run pytest -m doc_example` runs them. The marker only labels a test, though: if an example here changes, its test does not notice. A later version could run the code blocks in this document directly, with a tool that tests the examples in markdown files, such as pydantic's `pytest-examples`. The examples would first need to run on their own, since many leave out imports or use `...` for code that is not shown.
+
 ## 14. Dependency changes to watch for
 
 Two features that Python and pydantic do not fully support yet would change how contracts are written. v0 does not wait for either.

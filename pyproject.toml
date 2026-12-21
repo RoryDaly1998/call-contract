@@ -22,6 +22,7 @@ pythonpath = ["src"]
 addopts = ["--strict-markers", "--import-mode=importlib"]
 markers = [
     "integration: runs the real code together, with no collaborators mocked (deselect with -m \"not integration\")",
+    "doc_example: checks an example or rule written in docs/design.md (select with -m doc_example)",
 ]
 
 [tool.ruff]
@@ -29,9 +30,6 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
-
-[tool.ruff.lint.per-file-ignores]
-"tests/integration/call_contract/forms/helpers.py" = ["UP046"]
 
 [dependency-groups]
 dev = [

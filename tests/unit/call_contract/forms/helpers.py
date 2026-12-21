@@ -1,15 +1,19 @@
-from typing import Never, TypeVar
+from typing import Never
 
 from pydantic import BaseModel
 
 from tests.helpers import NotFound, Ok
 
-T = TypeVar("T")
-U = TypeVar("U")
-D = TypeVar("D", default=Ok)
-FIRST_DEFAULT = TypeVar("FIRST_DEFAULT", default=Ok)
-SECOND_DEFAULT = TypeVar("SECOND_DEFAULT", default=NotFound)
-NEVER_DEFAULT = TypeVar("NEVER_DEFAULT", default=Never)
+
+class TypeParameters[
+    T,
+    U,
+    D = Ok,
+    FirstDefault = Ok,
+    SecondDefault = NotFound,
+    NeverDefault = Never,
+](BaseModel):
+    pass
 
 
 class Lookalikes[T, D](BaseModel):
@@ -41,4 +45,7 @@ TWO_STEP_LOOP = TwoStepLoop.__type_params__[0]
 THREE_STEP_LOOP = ThreeStepLoop.__type_params__[0]
 TWO_STEP_CHAIN_END = TwoStepChain.__type_params__[1]
 THREE_STEP_CHAIN_END = ThreeStepChain.__type_params__[2]
+T, U, D, FIRST_DEFAULT, SECOND_DEFAULT, NEVER_DEFAULT = (
+    TypeParameters.__pydantic_generic_metadata__["parameters"]
+)
 T_LOOKALIKE, D_LOOKALIKE = Lookalikes.__pydantic_generic_metadata__["parameters"]
