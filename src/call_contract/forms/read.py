@@ -1,4 +1,4 @@
-from typing import Any, Never, NoReturn, TypeVar, Union, get_args
+from typing import Any, Never, NoReturn, TypeVar, Union, cast, get_args
 
 from pydantic import BaseModel
 
@@ -113,9 +113,14 @@ def _resolve_missing_placeholders(
     SearchResults[T], with T holding Issue in param_map, gives SearchResults[Issue]. Each
     placeholder is filled by _parse_arg. Several forms become a union, and no forms become
     Never, which pydantic rejects if the form cannot use it. An entry that is not a pydantic
-    class, or has no placeholders left, is returned unchanged.
+    class, is BaseModel itself, or has no placeholders left, is returned unchanged.
+
+    The result is rebuilt from the form's original class with every argument, so a partly
+    filled form such as Pair[Issue, T] gives the same class as writing Pair[Issue, User].
+    pydantic keeps a separate class for each way a generic class is filled in.
     """
-    if not isinstance(entry, type) or not issubclass(entry, BaseModel):
+    # BaseModel itself has no generic metadata, unlike every subclass.
+    if not isinstance(entry, type) or entry is BaseModel or not issubclass(entry, BaseModel):
         return entry
 
     parameters = entry.__pydantic_generic_metadata__["parameters"]
@@ -133,7 +138,18 @@ def _resolve_missing_placeholders(
         else:
             filled_params.append(Union[parsed_arg])  # noqa: UP007
 
-    return entry[tuple(filled_params)]
+    # The class with no brackets, such as Pair. Its origin is None if it has none already.
+    generic_class = entry.__pydantic_generic_metadata__["origin"] or entry
+
+    # Filling entry directly works out every argument, but gives a new class when entry was
+    # partly filled. pydantic's types also allow a PydanticRecursiveRef, which it returns only
+    # while still building this same class, so the cast is safe here.
+    filled_entry = cast(type[BaseModel], entry[tuple(filled_params)])
+
+    # Every argument, such as (Issue, User) for Pair[Issue, T] with T filled as User.
+    all_args = filled_entry.__pydantic_generic_metadata__["args"]
+
+    return generic_class[all_args]
 
 
 def _unpack_union(target: object) -> tuple[object, ...]:
