@@ -11,14 +11,14 @@ def get_forms(
     """Return a request class's success forms and error forms, in the order listed.
 
     Walks the request bases in the class's MRO, from the request up to RequestForm[...],
-    skipping mixins and bases with nothing filled in. At each base, every placeholder is
+    skipping mixins and bases with nothing filled in. At each base, every type parameter is
     replaced by the forms the base below gave it, or by its default. So each base's own forms
-    come after those of the bases below it. Placeholders inside a generic form are filled the
-    same way, so SearchResults[T] becomes SearchResults[Issue]. Unions are split, Never and
-    NoReturn are dropped and a repeated form keeps its first place. The forms are not checked
-    here.
+    come after those of the bases below it. Type parameters inside a generic form are filled
+    the same way, so SearchResults[T] becomes SearchResults[Issue]. Unions are split, Never
+    and NoReturn are dropped and a repeated form keeps its first place. The forms are not
+    checked here.
 
-    Raises TypeError if a placeholder with no default is left unfilled, if a default leads
+    Raises TypeError if a type parameter with no default is left unfilled, if a default leads
     back to itself, or if RequestForm[...] is never reached, as with a bare RequestForm.
     """
     param_map: dict[TypeVar, tuple[object, ...]] = {}
@@ -30,18 +30,27 @@ def get_forms(
         metadata = cls.__pydantic_generic_metadata__
         origin = metadata["origin"]
 
+        # A class with nothing filled in, such as the request itself
+        # or a base used without brackets.
         if origin is None:
             continue
 
+        # Each slot of this entry's brackets, with its type parameters filled in.
+        # Values that aren't forms pass through, for Contract to reject.
         form_list = [_parse_arg(arg, param_map) for arg in metadata["args"]]
 
         if origin is RequestForm:
+            # The walk has reached RequestForm[...], so both slots now hold every form.
+            # Repeats are removed, each form keeps to the order it was first passed in.
             return _remove_repeats(form_list[0]), _remove_repeats(form_list[1])
 
+        # These slots fill the parameters of the class these brackets belong to.
+        # Only the next entry uses them, so the map is replaced, not added to.
         param_map = dict(
             zip(origin.__pydantic_generic_metadata__["parameters"], form_list, strict=True)
         )
 
+    # No RequestForm[...] was found in the MRO and so the forms were never filled in.
     # TODO: raise ContractError once it exists.
     raise TypeError(
         f"{request_class.__name__} must subclass RequestForm[...] with its forms filled in"
@@ -53,36 +62,43 @@ def _parse_arg(
     param_map: dict[TypeVar, tuple[object, ...]],
     defaults_seen: frozenset[TypeVar] = frozenset(),
 ) -> tuple[object, ...]:
-    """Return the forms in one slot of a request base, with its placeholders filled in.
+    """Return the forms in one slot of a request base, with its type parameters filled in.
 
-    A placeholder takes the forms param_map holds for it, or else its default, which is
-    filled in the same way. A placeholder with neither raises TypeError. Any other entry is
-    passed to _resolve_missing_placeholders, which fills placeholders inside generic forms.
-    defaults_seen holds the placeholders whose defaults are being followed on this path, so a
-    default that leads back to itself raises TypeError instead of looping forever.
+    A type parameter takes the forms param_map holds for it, or else its default, which is
+    filled in the same way. A type parameter with neither raises TypeError. Any other entry
+    is passed to _resolve_missing_placeholders, which fills the type parameters inside
+    generic forms. defaults_seen holds the type parameters whose defaults are being followed
+    on this path, so a default that leads back to itself raises TypeError instead of looping
+    forever.
     """
     parsed_arg: tuple[object, ...] = ()
 
     for entry in _unpack_union(arg):
         if isinstance(entry, TypeVar):
             if entry in param_map:
+                # The layer below filled this type parameter, so use its forms.
                 parsed_arg += param_map[entry]
             elif entry.has_default():
                 if entry in defaults_seen:
+                    # If a default is seen twice then the code loops and so is recursive.
                     # TODO: Change to ContractError once it exists.
                     raise TypeError(
                         f"The default of type parameter {entry.__name__} leads back to itself, "
                         "so it can never be filled. Fill it in with square brackets, or give it "
                         "a default that ends in a form."
                     )
+                # Fill the default the same way, since it can be a union,
+                # another type parameter or a generic form.
                 parsed_arg += _parse_arg(entry.__default__, param_map, defaults_seen | {entry})
             else:
+                # Nothing filled this type parameter and it has no default.
                 # TODO: Change to ContractError once it exists.
                 raise TypeError(
                     f"Type parameter {entry.__name__} is left unfilled and has no default. Fill "
                     "it in with square brackets where its class is used, or give it a default."
                 )
         else:
+            # Fill unresolved type parameters such as those in a nested generic form.
             parsed_arg += (_resolve_missing_placeholders(entry, param_map, defaults_seen),)
 
     return parsed_arg
@@ -108,18 +124,18 @@ def _resolve_missing_placeholders(
     param_map: dict[TypeVar, tuple[object, ...]],
     defaults_seen: frozenset[TypeVar],
 ) -> object:
-    """Return a generic form with the placeholders left inside it filled in.
+    """Return a generic form with the type parameters left inside it filled in.
 
     SearchResults[T], with T holding Issue in param_map, gives SearchResults[Issue]. Each
-    placeholder is filled by _parse_arg. Several forms become a union, and no forms become
+    type parameter is filled by _parse_arg. Several forms become a union, and no forms become
     Never, which pydantic rejects if the form cannot use it. An entry that is not a pydantic
-    class, is BaseModel itself, or has no placeholders left, is returned unchanged.
+    class, is BaseModel itself, or has no type parameters left, is returned unchanged.
 
     The result is rebuilt from the form's original class with every argument, so a partly
     filled form such as Pair[Issue, T] gives the same class as writing Pair[Issue, User].
     pydantic keeps a separate class for each way a generic class is filled in.
     """
-    # BaseModel itself has no generic metadata, unlike every subclass.
+    # Returns objects without pydantic generic metadata which can't hold type parameters.
     if not isinstance(entry, type) or entry is BaseModel or not issubclass(entry, BaseModel):
         return entry
 
@@ -134,11 +150,16 @@ def _resolve_missing_placeholders(
         parsed_arg = _parse_arg(parameter, param_map, defaults_seen)
 
         if not parsed_arg:
+            # An empty tuple means the parameter was filled with Never. Skipping it would shift
+            # every later parameter into the wrong place, so Never is put back. Whether a form
+            # can use Never depends on its fields.
             filled_params.append(Never)
         else:
+            # Several forms came from a union that _parse_arg split, so they are joined back
+            # into it, and a single form comes back as itself.
             filled_params.append(Union[parsed_arg])  # noqa: UP007
 
-    # The class with no brackets, such as Pair. Its origin is None if it has none already.
+    # The class with no brackets, such as Pair. Its origin is None if it has no brackets already.
     generic_class = entry.__pydantic_generic_metadata__["origin"] or entry
 
     # Filling entry directly works out every argument, but gives a new class when entry was
