@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from types import NoneType
 from typing import Any, Never, NoReturn, TypeVar, Union, cast, get_args
 
@@ -60,7 +61,7 @@ def get_forms(
 
 def _fill_generic_form(
     entry: object,
-    param_map: dict[TypeVar, tuple[object, ...]],
+    param_map: Mapping[TypeVar, tuple[object, ...]],
     defaults_seen: frozenset[TypeVar],
 ) -> object:
     """Return a generic form with the type parameters left inside it filled in.
@@ -128,7 +129,7 @@ def _fill_generic_form(
 
 def _parse_arg(
     arg: object,
-    param_map: dict[TypeVar, tuple[object, ...]],
+    param_map: Mapping[TypeVar, tuple[object, ...]],
     defaults_seen: frozenset[TypeVar] = frozenset(),
 ) -> tuple[object, ...]:
     """Return the forms in one slot of a request base, with its type parameters filled in.

@@ -13,11 +13,12 @@ class TypeParameters[
     FirstDefault = FirstSuccess,
     SecondDefault = FirstError,
     NeverDefault = Never,
+    NoneDefault = None,
 ](BaseModel):
     pass
 
 
-class Lookalikes[T, D](BaseModel):
+class SameNameTypeParameters[T, D](BaseModel):
     pass
 
 
@@ -61,7 +62,7 @@ TWO_STEP_LOOP = TwoStepLoop.__type_params__[0]
 THREE_STEP_LOOP = ThreeStepLoop.__type_params__[0]
 TWO_STEP_CHAIN_END = TwoStepChain.__type_params__[1]
 THREE_STEP_CHAIN_END = ThreeStepChain.__type_params__[2]
-T, U, D, FIRST_DEFAULT, SECOND_DEFAULT, NEVER_DEFAULT = (
+T, U, D, FIRST_DEFAULT, SECOND_DEFAULT, NEVER_DEFAULT, NONE_DEFAULT = (
     TypeParameters.__pydantic_generic_metadata__["parameters"]
 )
-T_LOOKALIKE, D_LOOKALIKE = Lookalikes.__pydantic_generic_metadata__["parameters"]
+OTHER_T, OTHER_D = SameNameTypeParameters.__pydantic_generic_metadata__["parameters"]

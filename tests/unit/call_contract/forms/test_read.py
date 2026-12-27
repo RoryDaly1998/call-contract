@@ -30,17 +30,19 @@ from tests.helpers import (
     SecondSuccess,
     SharedError,
     SharedErrorRequestForm,
+    ThirdError,
     TwoParameterForm,
     TwoSharedErrorsRequestForm,
     build_request,
 )
 from tests.unit.call_contract.forms.helpers import (
-    D_LOOKALIKE,
     FIRST_DEFAULT,
     NEVER_DEFAULT,
+    NONE_DEFAULT,
+    OTHER_D,
+    OTHER_T,
     SECOND_DEFAULT,
     SELF_LOOP,
-    T_LOOKALIKE,
     THREE_STEP_CHAIN_END,
     THREE_STEP_LOOP,
     TWO_STEP_CHAIN_END,
@@ -115,7 +117,7 @@ class TestGetForms:
         get_forms(RequestForm[FirstSuccess, FirstError])
         assert parse_arg.call_args_list == [call(FirstSuccess, {}), call(FirstError, {})]
 
-    def test_raises_error_raised_by_parse_arg(self, parse_arg, remove_repeats):
+    def test_propagates_error_from_parse_arg(self, parse_arg, remove_repeats):
         parse_arg.side_effect = TypeError("left unfilled")
         with pytest.raises(TypeError, match="left unfilled"):
             get_forms(build_request(RequestForm[FirstSuccess, FirstError]))
@@ -283,7 +285,7 @@ class TestFillGenericForm:
         parse_arg.assert_not_called()
 
     def test_calls_parse_arg_on_type_parameter_with_map_and_defaults_seen(self, parse_arg):
-        param_map = dict[TypeVar, tuple[object, ...]]({T: (FirstItem,)})
+        param_map = {T: (FirstItem,)}
         defaults_seen = frozenset({U})
         _fill_generic_form(GenericForm[T], param_map, defaults_seen)
         parse_arg.assert_called_once_with(T, param_map, defaults_seen)
@@ -304,13 +306,13 @@ class TestFillGenericForm:
         _fill_generic_form(GenericForm, {}, frozenset())
         parse_arg.assert_called_once_with(GenericForm.__type_params__[0], {}, frozenset())
 
-    def test_raises_error_raised_by_parse_arg(self, parse_arg):
+    def test_propagates_error_from_parse_arg(self, parse_arg):
         parse_arg.side_effect = TypeError("left unfilled")
         with pytest.raises(TypeError, match="left unfilled"):
             _fill_generic_form(GenericForm[T], {}, frozenset())
 
     @pytest.mark.doc_example
-    def test_raises_pydantic_error_where_never_does_not_fit(self, parse_arg):
+    def test_propagates_pydantic_error_where_never_does_not_fit(self, parse_arg):
         parse_arg.side_effect = [()]
         with pytest.raises(PydanticSchemaGenerationError):
             _fill_generic_form(GenericForm[T], {}, frozenset())
@@ -465,46 +467,54 @@ class TestParseArg:
         _parse_arg(FirstSuccess, {})
         unpack_union.assert_called_once_with(FirstSuccess)
 
-    def test_returns_empty_tuple_when_unpack_union_returns_nothing(self, unpack_union):
-        unpack_union.side_effect = None
-        unpack_union.return_value = ()
+    def test_returns_empty_tuple_when_unpack_union_returns_nothing(self):
         assert _parse_arg(Never, {}) == ()
 
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "forms", [(FirstSuccess,), (FirstSuccess, SecondSuccess)], ids=["one_form", "several_forms"]
     )
     def test_returns_forms_mapped_to_type_parameter(self, forms):
         assert _parse_arg(T, {T: forms}) == forms
 
+    @pytest.mark.doc_example
     def test_returns_empty_tuple_for_type_parameter_mapped_to_no_forms(self):
         assert _parse_arg(T, {T: ()}) == ()
 
     def test_returns_mapped_forms_each_time_type_parameter_is_listed(self, unpack_union):
-        unpack_union.side_effect = None
-        unpack_union.return_value = (T, T)
+        unpack_union.side_effect = [(T, T)]
         assert _parse_arg(object(), {T: (FirstSuccess,)}) == (FirstSuccess, FirstSuccess)
 
-    def test_raises_unfilled_error_for_lookalike_type_parameter_in_map(self):
+    def test_raises_unfilled_error_when_map_holds_other_type_parameter_with_same_name(self):
         with pytest.raises(TypeError, match="Type parameter T is left unfilled"):
-            _parse_arg(T, {T_LOOKALIKE: (FirstSuccess,)})
+            _parse_arg(T, {OTHER_T: (FirstSuccess,)})
 
-    def test_returns_mapped_forms_instead_of_default(self):
-        assert _parse_arg(D, {D: (SecondSuccess,)}) == (SecondSuccess,)
+    @pytest.mark.parametrize(
+        "defaults_seen",
+        [frozenset(), frozenset({D})],
+        ids=["not_followed", "already_followed"],
+    )
+    def test_returns_mapped_forms_instead_of_default(self, defaults_seen):
+        assert _parse_arg(D, {D: (SecondSuccess,)}, defaults_seen) == (SecondSuccess,)
 
     def test_does_not_call_parse_arg_on_default_of_mapped_type_parameter(self, recursion):
         _parse_arg(D, {D: (SecondSuccess,)})
         recursion.assert_not_called()
 
-    def test_returns_mapped_forms_for_type_parameter_already_followed(self):
-        assert _parse_arg(D, {D: (SecondSuccess,)}, frozenset({D})) == (SecondSuccess,)
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("type_parameter", "name"),
+        [(D, "D"), (FIRST_DEFAULT, "FirstDefault")],
+        ids=["first", "second"],
+    )
+    def test_raises_loop_error_for_type_parameter_already_followed(self, type_parameter, name):
+        with pytest.raises(TypeError, match=f"type parameter {name} leads back to itself"):
+            _parse_arg(type_parameter, {}, frozenset({D, FIRST_DEFAULT}))
 
-    def test_raises_loop_error_for_type_parameter_already_followed(self):
-        with pytest.raises(TypeError, match="type parameter D leads back to itself"):
-            _parse_arg(D, {}, frozenset({D}))
+    def test_returns_default_when_other_type_parameter_with_same_name_was_followed(self):
+        assert _parse_arg(D, {}, frozenset({OTHER_D})) == (FirstSuccess,)
 
-    def test_returns_default_when_only_a_lookalike_was_followed(self):
-        assert _parse_arg(D, {}, frozenset({D_LOOKALIKE})) == (FirstSuccess,)
-
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "type_parameter",
         [SELF_LOOP, TWO_STEP_LOOP, THREE_STEP_LOOP],
@@ -514,42 +524,49 @@ class TestParseArg:
         with pytest.raises(TypeError, match="leads back to itself"):
             _parse_arg(type_parameter, {})
 
-    def test_calls_parse_arg_on_default_with_type_parameter_added_to_defaults_seen(self, recursion):
-        _parse_arg(D, {})
-        recursion.assert_called_once_with(FirstSuccess, {}, frozenset({D}))
-
-    def test_calls_parse_arg_on_default_keeping_earlier_defaults_seen(self, recursion):
-        _parse_arg(D, {}, frozenset({U}))
-        recursion.assert_called_once_with(FirstSuccess, {}, frozenset({U, D}))
-
-    def test_returns_forms_from_default(self):
-        assert _parse_arg(D, {}) == (FirstSuccess,)
+    @pytest.mark.parametrize(
+        ("defaults_seen", "expected"),
+        [(frozenset(), frozenset({D})), (frozenset({U}), frozenset({U, D}))],
+        ids=["none_followed", "one_followed"],
+    )
+    def test_calls_parse_arg_on_default_with_map_and_type_parameter_added_to_defaults_seen(
+        self, recursion, defaults_seen, expected
+    ):
+        param_map = {T: (SecondSuccess,)}
+        _parse_arg(D, param_map, defaults_seen)
+        recursion.assert_called_once_with(FirstSuccess, param_map, expected)
 
     def test_calls_parse_arg_on_each_default_with_separate_defaults_seen(
         self, unpack_union, recursion
     ):
-        slot = object()
-        unpack_union.side_effect = lambda arg: (
-            (FIRST_DEFAULT, SECOND_DEFAULT) if arg is slot else (arg,)
-        )
-        _parse_arg(slot, {})
+        unpack_union.side_effect = [(FIRST_DEFAULT, SECOND_DEFAULT), (FirstSuccess,), (FirstError,)]
+        _parse_arg(object(), {})
         assert recursion.call_args_list == [
             call(FirstSuccess, {}, frozenset({FIRST_DEFAULT})),
             call(FirstError, {}, frozenset({SECOND_DEFAULT})),
         ]
 
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "type_parameter",
-        [TWO_STEP_CHAIN_END, THREE_STEP_CHAIN_END],
-        ids=["two_steps", "three_steps"],
+        [D, TWO_STEP_CHAIN_END, THREE_STEP_CHAIN_END],
+        ids=["one_step", "two_steps", "three_steps"],
     )
     def test_returns_form_at_end_of_default_chain(self, type_parameter):
         assert _parse_arg(type_parameter, {}) == (FirstSuccess,)
 
+    def test_returns_every_form_in_default(self, unpack_union):
+        unpack_union.side_effect = [(D,), (FirstSuccess, SecondSuccess)]
+        assert _parse_arg(D, {}) == (FirstSuccess, SecondSuccess)
+
+    @pytest.mark.doc_example
     def test_returns_empty_tuple_for_never_default(self):
         assert _parse_arg(NEVER_DEFAULT, {}) == ()
 
-    def test_raises_error_from_reading_default(self, mocker):
+    def test_returns_none_as_one_item_for_none_default(self):
+        assert _parse_arg(NONE_DEFAULT, {}) == (None,)
+
+    def test_propagates_name_error_when_default_is_not_defined(self, mocker):
         type_parameter = mocker.Mock(spec=TypeVar)
         type_parameter.has_default.return_value = True
         type(type_parameter).__default__ = mocker.PropertyMock(side_effect=NameError("Missing"))
@@ -557,41 +574,61 @@ class TestParseArg:
             _parse_arg(type_parameter, {})
 
     def test_leaves_param_map_unchanged(self):
-        param_map = dict[TypeVar, tuple[object, ...]]({T: (FirstSuccess,)})
+        param_map = {T: (FirstSuccess,)}
         _parse_arg(D, param_map)
         assert param_map == {T: (FirstSuccess,)}
 
+    @pytest.mark.doc_example
     def test_raises_unfilled_error_for_type_parameter_without_default(self):
         with pytest.raises(TypeError, match="Type parameter T is left unfilled"):
             _parse_arg(T, {})
 
-    def test_calls_fill_generic_form_on_other_entries(self, fill_generic_form):
-        param_map = dict[TypeVar, tuple[object, ...]]({T: (FirstSuccess,)})
+    def test_raises_unfilled_error_naming_type_parameter_listed_after_form(self, unpack_union):
+        unpack_union.side_effect = [(FirstSuccess, T)]
+        with pytest.raises(TypeError, match="Type parameter T is left unfilled"):
+            _parse_arg(object(), {})
+
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            FirstSuccess,
+            GenericForm[T],
+            list[FirstSuccess],
+            Annotated[FirstSuccess, {"x": 1}],
+            "FirstSuccess",
+            None,
+        ],
+        ids=["form", "generic_form", "list", "unhashable", "string", "none"],
+    )
+    def test_calls_fill_generic_form_on_non_type_parameter_with_map_and_defaults_seen(
+        self, fill_generic_form, entry
+    ):
+        param_map = {T: (FirstSuccess,)}
         defaults_seen = frozenset({U})
-        _parse_arg(GenericForm[T], param_map, defaults_seen)
-        fill_generic_form.assert_called_once_with(GenericForm[T], param_map, defaults_seen)
+        _parse_arg(entry, param_map, defaults_seen)
+        fill_generic_form.assert_called_once_with(entry, param_map, defaults_seen)
 
     @pytest.mark.parametrize(
         "filled", [GenericForm[FirstItem], (FirstSuccess, SecondSuccess)], ids=["form", "tuple"]
     )
     def test_returns_fill_generic_form_result_as_one_item(self, fill_generic_form, filled):
-        fill_generic_form.side_effect = None
-        fill_generic_form.return_value = filled
+        fill_generic_form.side_effect = [filled]
         assert _parse_arg(GenericForm[T], {}) == (filled,)
 
-    def test_raises_error_raised_by_fill_generic_form(self, fill_generic_form):
+    def test_propagates_error_from_fill_generic_form(self, fill_generic_form):
         fill_generic_form.side_effect = PydanticSchemaGenerationError("cannot build")
         with pytest.raises(PydanticSchemaGenerationError, match="cannot build"):
             _parse_arg(GenericForm[T], {})
 
+    @pytest.mark.doc_example
     def test_returns_forms_in_order_of_entries(self, unpack_union):
-        unpack_union.side_effect = None
-        unpack_union.return_value = (FirstSuccess, T, FirstError)
-        assert _parse_arg(object(), {T: (SecondSuccess, SecondError)}) == (
-            FirstSuccess,
+        unpack_union.side_effect = [(SecondSuccess, T, D, SecondError), (FirstSuccess,)]
+        assert _parse_arg(object(), {T: (FirstError, ThirdError)}) == (
             SecondSuccess,
-            SecondError,
             FirstError,
+            ThirdError,
+            FirstSuccess,
+            SecondError,
         )
 
 
