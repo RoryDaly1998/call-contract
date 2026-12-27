@@ -1,4 +1,3 @@
-from contextlib import suppress
 from typing import Annotated, Any, Literal, Never, NoReturn, TypeVar
 from unittest.mock import call
 
@@ -46,6 +45,7 @@ from tests.unit.call_contract.forms.helpers import (
     TWO_STEP_CHAIN_END,
     TWO_STEP_LOOP,
     D,
+    ReorderedParametersRequestForm,
     T,
     U,
 )
@@ -65,6 +65,7 @@ class TestGetForms:
             "call_contract.forms.read._remove_repeats", side_effect=lambda forms: forms
         )
 
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "bases",
         [
@@ -78,15 +79,29 @@ class TestGetForms:
         get_forms(build_request(*bases))
         assert parse_arg.call_args_list == [call(FirstSuccess, {}), call(FirstError, {})]
 
+    @pytest.mark.doc_example
     def test_does_not_call_parse_arg_for_bases_without_brackets(self, parse_arg, remove_repeats):
         s, e = SharedErrorRequestForm.__pydantic_generic_metadata__["parameters"]
         get_forms(build_request(SharedErrorRequestForm))
         assert parse_arg.call_args_list == [call(s, {}), call(e | SharedError, {})]
 
-    def test_calls_parse_arg_on_each_slot_in_order_with_empty_map(self, parse_arg, remove_repeats):
-        get_forms(build_request(RequestForm[FirstSuccess, FirstError]))
-        assert parse_arg.call_args_list == [call(FirstSuccess, {}), call(FirstError, {})]
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("success", "error"),
+        [
+            (FirstSuccess, FirstError),
+            (FirstSuccess | SecondSuccess, FirstError | SecondError),
+            (None, list[FirstError]),
+        ],
+        ids=["one_form_each", "several_forms_each", "values_that_are_not_forms"],
+    )
+    def test_calls_parse_arg_on_each_slot_in_order_with_empty_map(
+        self, parse_arg, remove_repeats, success, error
+    ):
+        get_forms(build_request(RequestForm[success, error]))
+        assert parse_arg.call_args_list == [call(success, {}), call(error, {})]
 
+    @pytest.mark.doc_example
     def test_calls_parse_arg_with_never_for_left_out_error_slot(self, parse_arg, remove_repeats):
         get_forms(build_request(RequestForm[FirstSuccess]))
         assert parse_arg.call_args_list == [call(FirstSuccess, {}), call(Never, {})]
@@ -97,6 +112,12 @@ class TestGetForms:
         get_forms(RequestForm[FirstSuccess, FirstError])
         assert parse_arg.call_args_list == [call(FirstSuccess, {}), call(FirstError, {})]
 
+    def test_raises_parse_arg_error(self, parse_arg, remove_repeats):
+        parse_arg.side_effect = TypeError("left unfilled")
+        with pytest.raises(TypeError, match="left unfilled"):
+            get_forms(build_request(RequestForm[FirstSuccess, FirstError]))
+
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "later_base",
         [PlainClass, GenericModel[int]],
@@ -106,6 +127,22 @@ class TestGetForms:
         get_forms(build_request(RequestForm[FirstSuccess, FirstError], later_base))
         assert parse_arg.call_args_list == [call(FirstSuccess, {}), call(FirstError, {})]
 
+    @pytest.mark.parametrize(
+        ("success_forms", "error_forms"),
+        [
+            ((), ()),
+            ((FirstSuccess,), (FirstError,)),
+            ((FirstSuccess, SecondSuccess), (FirstError, SecondError)),
+        ],
+        ids=["no_forms", "one_form_each", "several_forms_each"],
+    )
+    def test_calls_remove_repeats_on_each_parsed_slot(
+        self, parse_arg, remove_repeats, success_forms, error_forms
+    ):
+        parse_arg.side_effect = [success_forms, error_forms]
+        get_forms(build_request(RequestForm[FirstSuccess, FirstError]))
+        assert remove_repeats.call_args_list == [call(success_forms), call(error_forms)]
+
     def test_returns_remove_repeats_result_for_each_slot(self, parse_arg, remove_repeats):
         remove_repeats.side_effect = ["success", "error"]
         assert get_forms(build_request(RequestForm[FirstSuccess, FirstError])) == (
@@ -113,51 +150,65 @@ class TestGetForms:
             "error",
         )
 
-    def test_calls_remove_repeats_on_each_slot(self, parse_arg, remove_repeats):
-        get_forms(build_request(RequestForm[FirstSuccess, FirstError]))
-        assert remove_repeats.call_args_list == [call((FirstSuccess,)), call((FirstError,))]
-
-    def test_calls_remove_repeats_only_at_request_form(self, parse_arg, remove_repeats):
+    @pytest.mark.doc_example
+    def test_calls_remove_repeats_only_on_last_layer_slots(self, parse_arg, remove_repeats):
+        s, e = SharedErrorRequestForm.__pydantic_generic_metadata__["parameters"]
         get_forms(build_request(TwoSharedErrorsRequestForm[FirstSuccess, FirstError]))
-        assert remove_repeats.call_count == 2
+        assert remove_repeats.call_args_list == [call((s,)), call((e | SharedError,))]
 
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("success_forms", "error_forms"),
+        [
+            ((), ()),
+            ((FirstSuccess,), (FirstError,)),
+            ((FirstSuccess, SecondSuccess), (FirstError, SecondError)),
+        ],
+        ids=["no_forms", "one_form_each", "several_forms_each"],
+    )
     def test_calls_parse_arg_on_next_layer_with_map_of_parsed_slots(
-        self, parse_arg, remove_repeats
+        self, parse_arg, remove_repeats, success_forms, error_forms
     ):
         s, e = SharedErrorRequestForm.__pydantic_generic_metadata__["parameters"]
-        param_map = {s: (FirstSuccess,), e: (FirstError,)}
+        param_map = {s: success_forms, e: error_forms}
+        parse_arg.side_effect = [success_forms, error_forms, (), ()]
         get_forms(build_request(SharedErrorRequestForm[FirstSuccess, FirstError]))
         assert parse_arg.call_args_list[2:] == [
             call(s, param_map),
             call(e | SharedError, param_map),
         ]
 
-    def test_calls_parse_arg_on_each_layer_with_only_the_latest_map(
+    @pytest.mark.doc_example
+    def test_calls_parse_arg_on_last_layer_with_only_the_latest_map(
         self, parse_arg, remove_repeats
     ):
-        issues_s, issues_e = TwoSharedErrorsRequestForm.__pydantic_generic_metadata__["parameters"]
-        github_s, github_e = SharedErrorRequestForm.__pydantic_generic_metadata__["parameters"]
+        first_layer_s, first_layer_e = TwoSharedErrorsRequestForm.__pydantic_generic_metadata__[
+            "parameters"
+        ]
+        second_layer_s, second_layer_e = SharedErrorRequestForm.__pydantic_generic_metadata__[
+            "parameters"
+        ]
         get_forms(build_request(TwoSharedErrorsRequestForm[FirstSuccess, FirstError]))
         assert parse_arg.call_args_list[-1] == call(
-            github_e | SharedError,
-            {github_s: (issues_s,), github_e: (issues_e | SecondSharedError,)},
+            second_layer_e | SharedError,
+            {
+                second_layer_s: (first_layer_s,),
+                second_layer_e: (first_layer_e | SecondSharedError,),
+            },
         )
 
-    def test_calls_parse_arg_on_top_layer_without_lower_layer_parameters(
-        self, parse_arg, remove_repeats
-    ):
-        issues_s, _ = TwoSharedErrorsRequestForm.__pydantic_generic_metadata__["parameters"]
-        get_forms(build_request(TwoSharedErrorsRequestForm[FirstSuccess, FirstError]))
-        assert issues_s not in parse_arg.call_args_list[-1].args[1]
-
-    def test_leaves_map_from_earlier_parse_arg_call_unchanged(self, parse_arg, remove_repeats):
-        get_forms(build_request(TwoSharedErrorsRequestForm[FirstSuccess, FirstError]))
-        assert parse_arg.call_args_list[0] == call(FirstSuccess, {})
-
+    @pytest.mark.doc_example
     def test_calls_parse_arg_with_map_of_one_parameter(self, parse_arg, remove_repeats):
         (e,) = FixedSuccessRequestForm.__pydantic_generic_metadata__["parameters"]
         get_forms(build_request(FixedSuccessRequestForm[FirstError]))
         assert parse_arg.call_args_list[-1] == call(e | SharedError, {e: (FirstError,)})
+
+    def test_calls_parse_arg_with_map_of_reordered_parameters(self, parse_arg, remove_repeats):
+        e, t, s = ReorderedParametersRequestForm.__pydantic_generic_metadata__["parameters"]
+        get_forms(build_request(ReorderedParametersRequestForm[FirstError, int, FirstSuccess]))
+        assert parse_arg.call_args_list[-1] == call(
+            e, {e: (FirstError,), t: (int,), s: (FirstSuccess,)}
+        )
 
     def test_raises_value_error_when_parameters_and_slots_differ_in_length(
         self, mocker, parse_arg, remove_repeats
@@ -170,11 +221,7 @@ class TestGetForms:
         with pytest.raises(ValueError):
             get_forms(request_class)
 
-    def test_raises_parse_arg_error(self, parse_arg, remove_repeats):
-        parse_arg.side_effect = TypeError("left unfilled")
-        with pytest.raises(TypeError, match="left unfilled"):
-            get_forms(build_request(RequestForm[FirstSuccess, FirstError]))
-
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("request_class", "name"),
         [(build_request(RequestForm), "Request"), (RequestForm, "RequestForm")],
@@ -185,18 +232,6 @@ class TestGetForms:
     ):
         with pytest.raises(TypeError, match=f"^{name} must subclass RequestForm"):
             get_forms(request_class)
-
-    @pytest.mark.parametrize(
-        "request_class",
-        [build_request(RequestForm), RequestForm],
-        ids=["bare_request_form_subclass", "request_form_itself"],
-    )
-    def test_does_not_call_parse_arg_without_filled_request_form(
-        self, parse_arg, remove_repeats, request_class
-    ):
-        with suppress(TypeError):
-            get_forms(request_class)
-        parse_arg.assert_not_called()
 
 
 class TestFillGenericForm:

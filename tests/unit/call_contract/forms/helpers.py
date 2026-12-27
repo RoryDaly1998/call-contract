@@ -2,6 +2,7 @@ from typing import Never
 
 from pydantic import BaseModel
 
+from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 from tests.helpers import FirstError, FirstSuccess
 
 
@@ -17,6 +18,10 @@ class TypeParameters[
 
 
 class Lookalikes[T, D](BaseModel):
+    pass
+
+
+class ReorderedParametersRequestForm[E: ErrorForm, T, S: SuccessForm](RequestForm[S, E]):
     pass
 
 
