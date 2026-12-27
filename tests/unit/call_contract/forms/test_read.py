@@ -696,45 +696,60 @@ class TestRemoveRepeats:
 
 
 class TestUnpackUnion:
-    def test_returns_single_form_in_tuple(self):
-        assert _unpack_union(FirstSuccess) == (FirstSuccess,)
-
-    @pytest.mark.parametrize("target", [Never, NoReturn], ids=["never", "no_return"])
-    def test_returns_empty_tuple_for_never_and_no_return(self, target):
-        assert _unpack_union(target) == ()
-
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("target", "expected"),
         [
             (FirstSuccess | SecondSuccess, (FirstSuccess, SecondSuccess)),
+            (SecondSuccess | FirstSuccess, (SecondSuccess, FirstSuccess)),
+            (
+                FirstSuccess | SecondSuccess | FirstError | SecondError,
+                (FirstSuccess, SecondSuccess, FirstError, SecondError),
+            ),
             (
                 (FirstSuccess | SecondSuccess) | FirstError,
                 (FirstSuccess, SecondSuccess, FirstError),
             ),
             (FirstError | Never, (FirstError,)),
             (FirstError | NoReturn, (FirstError,)),
+            (FirstError | Never | NoReturn | SecondError, (FirstError, SecondError)),
+            (Never | NoReturn, ()),
             (T | FirstError, (T, FirstError)),
-            (FirstSuccess | None, (FirstSuccess, type(None))),
+            (FirstSuccess | None, (FirstSuccess, NoneType)),
+            (
+                list[FirstSuccess | SecondSuccess] | FirstError,
+                (list[FirstSuccess | SecondSuccess], FirstError),
+            ),
+            (
+                Annotated[FirstSuccess, {"x": 1}] | FirstError,
+                (Annotated[FirstSuccess, {"x": 1}], FirstError),
+            ),
         ],
         ids=[
             "two_forms",
+            "two_forms_in_reverse",
+            "four_forms",
             "nested_union",
             "with_never",
             "with_no_return",
+            "with_never_and_no_return_between_forms",
+            "never_and_no_return_only",
             "with_type_parameter",
             "with_none",
+            "with_list_of_union",
+            "with_unhashable",
         ],
     )
     def test_returns_union_members_in_order(self, target, expected):
         assert _unpack_union(target) == expected
 
-    def test_returns_lone_type_parameter_in_tuple(self):
-        assert _unpack_union(T) == (T,)
-
     @pytest.mark.parametrize(
         "target",
         [
+            FirstSuccess,
+            T,
             list[FirstSuccess],
+            list[FirstSuccess | SecondSuccess],
             Annotated[FirstSuccess, 1],
             Literal["a", "b"],
             GenericForm[T],
@@ -744,7 +759,10 @@ class TestUnpackUnion:
             None,
         ],
         ids=[
+            "form",
+            "type_parameter",
             "list",
+            "list_of_union",
             "annotated",
             "literal",
             "generic_form",
@@ -756,3 +774,8 @@ class TestUnpackUnion:
     )
     def test_returns_non_union_whole_in_tuple(self, target):
         assert _unpack_union(target) == (target,)
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize("target", [Never, NoReturn], ids=["never", "no_return"])
+    def test_returns_empty_tuple_for_never_and_no_return(self, target):
+        assert _unpack_union(target) == ()
