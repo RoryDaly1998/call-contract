@@ -25,6 +25,17 @@ class ReorderedParametersRequestForm[E: ErrorForm, T, S: SuccessForm](RequestFor
     pass
 
 
+class SelfContainingForm[T](SuccessForm):
+    value: T
+    children: list[SelfContainingForm[T]]
+
+
+class ThreeParameterForm[A, B, C](SuccessForm):
+    first: A
+    second: B
+    third: C
+
+
 class SelfLoop[S = S]:
     pass
 

@@ -1,3 +1,4 @@
+from types import NoneType
 from typing import Any, Never, NoReturn, TypeVar, Union, cast, get_args
 
 from pydantic import BaseModel
@@ -72,6 +73,11 @@ def _fill_generic_form(
     The result is rebuilt from the form's original class with every argument, so a partly
     filled form such as Pair[Issue, T] gives the same class as writing Pair[Issue, User].
     pydantic keeps a separate class for each way a generic class is filled in.
+
+    That includes one for None and another for NoneType, which is what a union turns None
+    into. An argument that comes out as NoneType is changed back, so Page[T | None] with T
+    filled as None gives Page[None]. One nested inside another type is left as pydantic built
+    it, so Page[list[T | None]] gives Page[list[NoneType]].
     """
     # Returns objects without pydantic generic metadata which can't hold type parameters.
     if not isinstance(entry, type) or entry is BaseModel or not issubclass(entry, BaseModel):
@@ -92,9 +98,13 @@ def _fill_generic_form(
             # every later parameter into the wrong place, so Never is put back. Whether a form
             # can use Never depends on its fields.
             filled_params.append(Never)
+        elif len(parsed_arg) == 1:
+            # Not joined like the forms below, because Union[(None,)] gives NoneType. The check
+            # at the end would miss that if it were nested, as in Page[list[T]].
+            filled_params.append(parsed_arg[0])
         else:
-            # Several forms came from a union that _parse_arg split, so they are joined back
-            # into it, and a single form comes back as itself.
+            # Several forms came from a union that _parse_arg split,
+            # so they are joined back into it.
             filled_params.append(Union[parsed_arg])  # noqa: UP007
 
     # The class with no brackets, such as Pair. Its origin is None if it has no brackets already.
@@ -105,8 +115,13 @@ def _fill_generic_form(
     # while still building this same class, so the cast is safe here.
     filled_entry = cast(type[BaseModel], entry[tuple(filled_params)])
 
-    # Every argument, such as (Issue, User) for Pair[Issue, T] with T filled as User.
-    all_args = filled_entry.__pydantic_generic_metadata__["args"]
+    # Every argument, such as (Issue, User) for Pair[Issue, T] with T filled as User. A union
+    # turns None into NoneType, which pydantic builds a different class for, so it is changed
+    # back. Only the arguments themselves are checked, not the types nested inside them.
+    all_args: tuple[Any, ...] = tuple(
+        None if arg is NoneType else arg
+        for arg in filled_entry.__pydantic_generic_metadata__["args"]
+    )
 
     return generic_class[all_args]
 

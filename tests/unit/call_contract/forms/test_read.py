@@ -1,3 +1,4 @@
+from types import NoneType
 from typing import Annotated, Any, Literal, Never, NoReturn, TypeVar
 from unittest.mock import call
 
@@ -46,7 +47,9 @@ from tests.unit.call_contract.forms.helpers import (
     TWO_STEP_LOOP,
     D,
     ReorderedParametersRequestForm,
+    SelfContainingForm,
     T,
+    ThreeParameterForm,
     U,
 )
 
@@ -112,7 +115,7 @@ class TestGetForms:
         get_forms(RequestForm[FirstSuccess, FirstError])
         assert parse_arg.call_args_list == [call(FirstSuccess, {}), call(FirstError, {})]
 
-    def test_raises_parse_arg_error(self, parse_arg, remove_repeats):
+    def test_raises_error_raised_by_parse_arg(self, parse_arg, remove_repeats):
         parse_arg.side_effect = TypeError("left unfilled")
         with pytest.raises(TypeError, match="left unfilled"):
             get_forms(build_request(RequestForm[FirstSuccess, FirstError]))
@@ -235,10 +238,11 @@ class TestGetForms:
 
 
 class TestFillGenericForm:
-    @pytest.mark.parametrize(
-        "entry",
-        [
+    @pytest.fixture(
+        params=[
             list[FirstSuccess],
+            list[T],
+            GenericClass[T],
             Annotated[FirstSuccess, 1],
             Literal["x"],
             None,
@@ -253,6 +257,8 @@ class TestFillGenericForm:
         ],
         ids=[
             "list",
+            "list_of_type_parameter",
+            "non_pydantic_generic_of_type_parameter",
             "annotated",
             "literal",
             "none",
@@ -266,16 +272,14 @@ class TestFillGenericForm:
             "base_model",
         ],
     )
-    def test_returns_same_entry_when_no_type_parameters_left(self, parse_arg, entry):
-        assert _fill_generic_form(entry, {}, frozenset()) is entry
+    def unfillable_entry(self, request):
+        return request.param
 
-    @pytest.mark.parametrize(
-        "entry",
-        [list[FirstSuccess], "FirstSuccess", int, FirstSuccess, GenericForm[FirstItem]],
-        ids=["list", "string", "builtin_class", "form", "filled_generic_form"],
-    )
-    def test_does_not_call_parse_arg_when_no_type_parameters_left(self, parse_arg, entry):
-        _fill_generic_form(entry, {}, frozenset())
+    def test_returns_same_entry_when_nothing_to_fill(self, parse_arg, unfillable_entry):
+        assert _fill_generic_form(unfillable_entry, {}, frozenset()) is unfillable_entry
+
+    def test_does_not_call_parse_arg_when_nothing_to_fill(self, parse_arg, unfillable_entry):
+        _fill_generic_form(unfillable_entry, {}, frozenset())
         parse_arg.assert_not_called()
 
     def test_calls_parse_arg_on_type_parameter_with_map_and_defaults_seen(self, parse_arg):
@@ -285,56 +289,109 @@ class TestFillGenericForm:
         parse_arg.assert_called_once_with(T, param_map, defaults_seen)
 
     def test_calls_parse_arg_only_on_type_parameters_left(self, parse_arg):
-        parse_arg.side_effect = None
-        parse_arg.return_value = (SecondItem,)
+        parse_arg.side_effect = [(SecondItem,)]
         _fill_generic_form(TwoParameterForm[FirstItem, T], {}, frozenset())
         parse_arg.assert_called_once_with(T, {}, frozenset())
 
     def test_calls_parse_arg_on_each_type_parameter_in_order(self, parse_arg):
-        parse_arg.side_effect = None
-        parse_arg.return_value = (FirstItem,)
+        parse_arg.side_effect = [(FirstItem,), (FirstItem,)]
         _fill_generic_form(TwoParameterForm[T, U], {}, frozenset())
         assert parse_arg.call_args_list == [call(T, {}, frozenset()), call(U, {}, frozenset())]
 
+    @pytest.mark.doc_example
     def test_calls_parse_arg_on_own_type_parameter_of_bare_generic_form(self, parse_arg):
-        parse_arg.side_effect = None
-        parse_arg.return_value = (FirstItem,)
+        parse_arg.side_effect = [(FirstItem,)]
         _fill_generic_form(GenericForm, {}, frozenset())
         parse_arg.assert_called_once_with(GenericForm.__type_params__[0], {}, frozenset())
 
-    def test_raises_parse_arg_error(self, parse_arg):
+    def test_raises_error_raised_by_parse_arg(self, parse_arg):
         parse_arg.side_effect = TypeError("left unfilled")
         with pytest.raises(TypeError, match="left unfilled"):
             _fill_generic_form(GenericForm[T], {}, frozenset())
 
+    @pytest.mark.doc_example
+    def test_raises_pydantic_error_where_never_does_not_fit(self, parse_arg):
+        parse_arg.side_effect = [()]
+        with pytest.raises(PydanticSchemaGenerationError):
+            _fill_generic_form(GenericForm[T], {}, frozenset())
+
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("entry", "parsed", "expected"),
         [
             (OptionalFieldForm[T], [()], OptionalFieldForm[Never]),
             (GenericForm[T], [(FirstItem,)], GenericForm[FirstItem]),
+            (OptionalFieldForm[T], [(None,)], OptionalFieldForm[None]),
+            (GenericForm[list[T]], [(None,)], GenericForm[list[None]]),
+            (OptionalFieldForm[T], [(NoneType,)], OptionalFieldForm[None]),
+            (OptionalFieldForm[T | None], [(None,)], OptionalFieldForm[None]),
+            (OptionalFieldForm[T | None], [()], OptionalFieldForm[None]),
+            (
+                OptionalFieldForm[list[T | None]],
+                [(FirstItem,)],
+                OptionalFieldForm[list[FirstItem | None]],
+            ),
             (GenericForm[T], [(FirstItem, SecondItem)], GenericForm[FirstItem | SecondItem]),
+            (
+                GenericForm[T],
+                [(FirstItem, SecondItem, int)],
+                GenericForm[FirstItem | SecondItem | int],
+            ),
+            (GenericForm[T], [(FirstItem, FirstItem)], GenericForm[FirstItem]),
             (
                 TwoParameterForm[T, U],
                 [(FirstItem,), (SecondItem,)],
                 TwoParameterForm[FirstItem, SecondItem],
             ),
+            (
+                ThreeParameterForm[T, U, D],
+                [(FirstItem,), (SecondItem,), (int,)],
+                ThreeParameterForm[FirstItem, SecondItem, int],
+            ),
             (TwoParameterForm[T, U], [(), (SecondItem,)], TwoParameterForm[Never, SecondItem]),
+            (TwoParameterForm[T, U], [(FirstItem,), ()], TwoParameterForm[FirstItem, Never]),
+            (TwoParameterForm[T, T], [(FirstItem,)], TwoParameterForm[FirstItem, FirstItem]),
+            (GenericForm, [(FirstItem,)], GenericForm[FirstItem]),
             (
                 TwoParameterForm[FirstItem, T],
                 [(SecondItem,)],
                 TwoParameterForm[FirstItem, SecondItem],
             ),
+            (GenericForm[list[T]], [(FirstItem,)], GenericForm[list[FirstItem]]),
+            (
+                GenericForm[OptionalFieldForm[T]],
+                [(FirstItem,)],
+                GenericForm[OptionalFieldForm[FirstItem]],
+            ),
+            (GenericForm[T | SecondItem], [(FirstItem,)], GenericForm[FirstItem | SecondItem]),
             (NestedGenericForm[T], [(FirstItem,)], NestedGenericForm[FirstItem]),
+            (SelfContainingForm[T], [(FirstItem,)], SelfContainingForm[FirstItem]),
             (GenericModel[T], [(int,)], GenericModel[int]),
         ],
         ids=[
             "no_forms_where_never_fits",
             "one_form",
-            "several_forms",
+            "none_value",
+            "none_value_inside_list",
+            "none_type_value",
+            "none_value_inside_union_with_none",
+            "no_forms_inside_union_with_none",
+            "one_form_inside_list_of_union_with_none",
+            "two_forms",
+            "three_forms",
+            "same_form_twice",
             "two_type_parameters",
+            "three_type_parameters",
             "no_forms_then_one_form",
+            "one_form_then_no_forms",
+            "same_type_parameter_twice",
+            "without_brackets",
             "partly_filled",
+            "type_parameter_inside_list",
+            "type_parameter_inside_generic_form",
+            "type_parameter_inside_union",
             "nested",
+            "form_that_contains_itself",
             "pydantic_model_that_is_not_a_form",
         ],
     )
@@ -342,11 +399,47 @@ class TestFillGenericForm:
         parse_arg.side_effect = parsed
         assert _fill_generic_form(entry, {}, frozenset()) is expected
 
-    def test_raises_pydantic_error_where_never_does_not_fit(self, parse_arg):
-        parse_arg.side_effect = None
-        parse_arg.return_value = ()
-        with pytest.raises(PydanticSchemaGenerationError):
-            _fill_generic_form(GenericForm[T], {}, frozenset())
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("entry", "parsed", "expected"),
+        [
+            (OptionalFieldForm[list[T | None]], (None,), OptionalFieldForm[list[NoneType]]),
+            (OptionalFieldForm[list[T | None]], (), OptionalFieldForm[list[NoneType]]),
+            (OptionalFieldForm[list[T]], (NoneType,), OptionalFieldForm[list[NoneType]]),
+            (
+                OptionalFieldForm[OptionalFieldForm[T | None]],
+                (None,),
+                OptionalFieldForm[OptionalFieldForm[NoneType]],
+            ),
+        ],
+        ids=[
+            "none_value_in_union_inside_list",
+            "no_forms_in_union_inside_list",
+            "none_type_value_inside_list",
+            "none_value_in_union_inside_generic_form",
+        ],
+    )
+    def test_returns_class_holding_none_type_where_none_is_nested(
+        self, parse_arg, entry, parsed, expected
+    ):
+        parse_arg.side_effect = [parsed]
+        assert _fill_generic_form(entry, {}, frozenset()) is expected
+
+    @pytest.mark.parametrize(
+        ("parsed", "expected"),
+        [
+            ((Annotated[FirstItem, {"x": 1}],), Annotated[FirstItem, {"x": 1}]),
+            (
+                (Annotated[FirstItem, {"x": 1}], SecondItem),
+                Annotated[FirstItem, {"x": 1}] | SecondItem,
+            ),
+        ],
+        ids=["one_form", "two_forms"],
+    )
+    def test_returns_class_filled_with_unhashable_forms(self, parse_arg, parsed, expected):
+        parse_arg.side_effect = [parsed]
+        filled_form = _fill_generic_form(GenericForm[T], {}, frozenset())
+        assert vars(filled_form)["__pydantic_generic_metadata__"]["args"] == (expected,)
 
 
 class TestParseArg:
@@ -486,7 +579,7 @@ class TestParseArg:
         fill_generic_form.return_value = filled
         assert _parse_arg(GenericForm[T], {}) == (filled,)
 
-    def test_raises_fill_generic_form_error(self, fill_generic_form):
+    def test_raises_error_raised_by_fill_generic_form(self, fill_generic_form):
         fill_generic_form.side_effect = PydanticSchemaGenerationError("cannot build")
         with pytest.raises(PydanticSchemaGenerationError, match="cannot build"):
             _parse_arg(GenericForm[T], {})

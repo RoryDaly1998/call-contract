@@ -50,7 +50,7 @@ class GenericForm[T](SuccessForm):
 
 class TwoParameterForm[A, B](SuccessForm):
     first: A | None = None
-    second: B
+    second: B | None = None
 
 
 class OptionalFieldForm[T](SuccessForm):

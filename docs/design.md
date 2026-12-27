@@ -1,6 +1,6 @@
 # call-contract design
 
-**Status:** design agreed, v0 being built. **Last updated:** 2026-12-20.
+**Status:** design agreed, v0 being built. **Last updated:** 2026-12-27.
 
 Decisions, with the alternatives considered, are recorded in [decisions_log.md](decisions_log.md).
 
@@ -231,6 +231,16 @@ class GetRepo(Contract):
   pyright, mypy and ty read the success form as `SearchResults[Issue]` (checked on pyright 1.1.414, mypy 2.5.0 and ty 1.4.0). pydantic records `SearchResults[T]` with `T` unfilled, and would then accept any items (checked on pydantic 2.14.4), so the library fills `T` in itself, at any depth, as `items: list[Issue]` here. A union is kept as a union: `SearchRequestForm[Issue | PullRequest]` gives `SearchResults[Issue | PullRequest]`.
 - **A generic form written without brackets takes its defaults, like a base.** `RequestForm[SearchResults]` raises `ContractError` (§10.1), because `T` has no default, and type checkers report nothing and read it as `SearchResults[Any]` (checked on pyright 1.1.414, mypy 2.5.0 and ty 1.4.0). A form declared `class SearchResults[T = Issue]` and used without brackets is `SearchResults[Issue]` ([decision 59](decisions_log.md)).
 - **A parameter filled with no forms becomes `Never` inside a generic form.** In a slot of `RequestForm[...]`, `Never` drops out (above), but a generic form needs a type for each parameter, so `SearchResults[Never]` is built and pydantic decides whether it works. A form whose field is `T | None` can use it, and accepts only `None` there. A form whose field is `list[T]` cannot, and pydantic refuses to build it (checked on pydantic 2.14.4), so the contract raises `ContractError` (§10.1, [decision 60](decisions_log.md)).
+- **Check a result against the form without its brackets.** Write `isinstance(result, SearchResults)` or `case SearchResults():`, not `isinstance(result, SearchResults[Issue])`. pydantic [strongly advises against](https://github.com/pydantic/pydantic/blob/main/docs/concepts/models.md) checking against a filled form (checked 2026-12-27), and two ways of writing the same filled form can give different classes. To tell apart two forms that differ only in what fills them, give each a name and list those instead: `class IssueResults(SearchResults[Issue])` and `class UserResults(SearchResults[User])`.
+- **A form filled with only `None` is the class you would write yourself, unless the `None` is nested** ([decision 64](decisions_log.md)). Python stores the `None` in a union such as `T | None` as its type, `NoneType`, and pydantic keeps `Page[None]` and `Page[NoneType]` as separate classes (checked on Python 3.15.2 and pydantic 2.14.4). For a generic form `Page[T]`, this is the intended behaviour:
+
+  | The base lists | `T` filled with | The form is |
+  |---|---|---|
+  | `Page[T \| None]` | `None`, or no forms | `Page[None]`, because the library changes `NoneType` back |
+  | `Page[list[T \| None]]` | `None`, or no forms | `Page[list[NoneType]]`, because the library does not look inside other types |
+  | `Page[list[T \| None]]` | `Issue` | `Page[list[Issue \| None]]` |
+
+  `Page[list[NoneType]]` accepts the same values as `Page[list[None]]`, but it is a different class, so listing both does not count as a repeat. To avoid this, we recommend listing `Page[list[T]]` in the base, and filling `T` with `Issue | None` in the requests that need it.
 - **A class has one request base.** `Request`, and every base it is built on, inherits from at most one subclass of `RequestForm`. Other bases are allowed, before or after the request base, such as a plain mixin or a generic pydantic model like `Paginated[int]`. `class Request(GitHubRequestForm[Ok], SlackRequestForm[Ok])` raises `ContractError` when the contract is defined (§10.1), because a request calls one API and there is no sensible order for two sets of shared forms ([decision 58](decisions_log.md)). This is checked before the forms are read, since reading them through two request bases would keep one base's forms and lose the other's, or report a parameter left unfilled instead of the real problem.
 - **It is optional and can be mixed.** Contracts of the same API can use `RequestForm` directly, for example a call that cannot return the shared error.
 - **The cost is visibility.** The shared errors no longer appear in each contract, only in the base's definition, so we recommend a name for the base that says what it adds.
@@ -1330,12 +1340,14 @@ The public interface stays HTTP-only. This is an internal boundary, not a promis
 
 ## 14. Dependency changes to watch for
 
-Two features that Python and pydantic do not fully support yet would change how contracts are written. v0 does not wait for either.
+Four changes to Python or pydantic would change how contracts are written, or let the library drop a workaround. v0 does not wait for any of them.
 
 | Change | Where it stands | What it changes here |
 |---|---|---|
 | **pydantic supports sentinels** | Python 3.15 has `sentinel()`, but pydantic cannot build a schema for one (checked on pydantic 2.14.4) | `NULL` becomes a sentinel and `Null` is removed. Contracts that use `Null` in an annotation change it to `NULL` (§5.4) |
 | **Python supports inline `TypedDict`s,** and pydantic then supports them too | [PEP 764](https://peps.python.org/pep-0764/) is a draft, and is not in Python 3.15 (checked 2026-12-14) | Nothing in the library. A nested shape could be written where it is used, instead of at the top of the module (§6.8.5) |
+| **pydantic treats `None` and `NoneType` as the same** in a generic model's brackets | They give separate classes, with or without this library. We are waiting on the result of [pydantic issue #14699](https://github.com/pydantic/pydantic/issues/14699), which reports this (open, checked 2026-12-27). To check a new version, see whether `Page[None] is Page[NoneType]` is true (it is false on pydantic 2.14.4, checked 2026-12-27) | The library no longer needs to change `NoneType` back to `None`. If pydantic does the same for nested types, the exception for a nested `None` goes too (§4.2). Contracts do not change |
+| **pydantic gives the same class however a generic model is filled in** | Filling a model in two steps can give a different class from filling it in one. For a model with two parameters, `Pair[T, User][Issue]` and `Pair[Issue, User]` are separate classes (checked 2026-12-27 on pydantic 2.14.4). We are waiting on the result of the same issue, [#14699](https://github.com/pydantic/pydantic/issues/14699) | The library no longer needs to rebuild a generic form from all its arguments after filling it. Contracts do not change |
 
 ## 15. Open questions
 
