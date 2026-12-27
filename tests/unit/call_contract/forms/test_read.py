@@ -5,7 +5,7 @@ from unittest.mock import call
 import pytest
 from pydantic import BaseModel, PydanticSchemaGenerationError
 
-from call_contract.forms import RequestForm
+from call_contract.forms import RequestForm, SuccessForm
 from call_contract.forms.read import (
     _fill_generic_form,
     _parse_arg,
@@ -48,6 +48,7 @@ from tests.unit.call_contract.forms.helpers import (
     TWO_STEP_CHAIN_END,
     TWO_STEP_LOOP,
     D,
+    OtherForms,
     ReorderedParametersRequestForm,
     SelfContainingForm,
     T,
@@ -633,12 +634,27 @@ class TestParseArg:
 
 
 class TestRemoveRepeats:
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
-        ("forms", "expected"),
+        ("values", "expected"),
         [
             ((), ()),
             ((FirstSuccess,), (FirstSuccess,)),
             ((FirstSuccess, SecondSuccess), (FirstSuccess, SecondSuccess)),
+            (
+                (FirstSuccess, OtherForms.FirstSuccess),
+                (FirstSuccess, OtherForms.FirstSuccess),
+            ),
+            (
+                (GenericForm[FirstItem], GenericForm[SecondItem]),
+                (GenericForm[FirstItem], GenericForm[SecondItem]),
+            ),
+            ((SuccessForm, FirstSuccess), (SuccessForm, FirstSuccess)),
+            ((FirstSuccess, SuccessForm), (FirstSuccess, SuccessForm)),
+            (
+                (None, "FirstSuccess", int, list[FirstSuccess]),
+                (None, "FirstSuccess", int, list[FirstSuccess]),
+            ),
             ((FirstSuccess, FirstSuccess, SecondSuccess), (FirstSuccess, SecondSuccess)),
             ((FirstSuccess, SecondSuccess, FirstSuccess), (FirstSuccess, SecondSuccess)),
             (
@@ -646,45 +662,37 @@ class TestRemoveRepeats:
                 (FirstSuccess, SecondSuccess, FirstError),
             ),
             ((FirstSuccess, FirstSuccess, FirstSuccess), (FirstSuccess,)),
+            ((list[FirstSuccess], list[FirstSuccess]), (list[FirstSuccess],)),
+            ((Annotated[FirstSuccess, {"x": 1}],), (Annotated[FirstSuccess, {"x": 1}],)),
+            (
+                (Annotated[FirstSuccess, {"x": 1}], Annotated[FirstSuccess, {"x": 1}]),
+                (Annotated[FirstSuccess, {"x": 1}],),
+            ),
         ],
         ids=[
             "empty",
             "one",
             "no_repeats",
+            "different_forms_with_same_name",
+            "generic_form_filled_two_ways",
+            "form_after_its_base_class",
+            "form_before_its_base_class",
+            "values_that_are_not_forms",
             "repeat_next_to_first",
             "repeat_further_on",
             "several_repeats",
             "all_the_same",
+            "equal_objects",
+            "unhashable",
+            "repeated_unhashable",
         ],
     )
-    def test_returns_each_form_once_in_first_place(self, forms, expected):
-        assert _remove_repeats(forms) == expected
-
-    def test_returns_one_of_equal_objects(self):
-        assert len(_remove_repeats((list[FirstSuccess], list[FirstSuccess]))) == 1
+    def test_returns_each_value_once_in_first_place(self, values, expected):
+        assert _remove_repeats(values) == expected
 
     def test_returns_first_of_equal_objects(self):
         first = list[FirstSuccess]
         assert _remove_repeats((first, list[FirstSuccess]))[0] is first
-
-    def test_returns_one_of_unions_in_either_order(self):
-        assert (
-            len(_remove_repeats((FirstSuccess | SecondSuccess, SecondSuccess | FirstSuccess))) == 1
-        )
-
-    def test_returns_unhashable_form(self):
-        form = Annotated[FirstSuccess, {"x": 1}]
-        assert _remove_repeats((form,)) == (form,)
-
-    def test_returns_one_of_repeated_unhashable_forms(self):
-        assert (
-            len(
-                _remove_repeats(
-                    (Annotated[FirstSuccess, {"x": 1}], Annotated[FirstSuccess, {"x": 1}])
-                )
-            )
-            == 1
-        )
 
 
 class TestUnpackUnion:

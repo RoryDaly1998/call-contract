@@ -22,6 +22,11 @@ class SameNameTypeParameters[T, D](BaseModel):
     pass
 
 
+class OtherForms:
+    class FirstSuccess(SuccessForm):
+        pass
+
+
 class ReorderedParametersRequestForm[E: ErrorForm, T, S: SuccessForm](RequestForm[S, E]):
     pass
 
