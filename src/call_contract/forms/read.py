@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from types import NoneType
-from typing import Any, Never, NoReturn, TypeVar, Union, cast, get_args
+from typing import Any, Never, NoReturn, TypeAliasType, TypeVar, Union, cast, get_args, get_origin
 
 from pydantic import BaseModel
 
@@ -16,12 +16,13 @@ def get_forms(
     skipping mixins and bases with nothing filled in. At each base, every type parameter is
     replaced by the forms the base below gave it, or by its default. So each base's own forms
     come after those of the bases below it. Type parameters inside a generic form are filled
-    the same way, so SearchResults[T] becomes SearchResults[Issue]. Unions are split, Never
-    and NoReturn are dropped and a repeated form keeps its first place. The forms are not
-    checked here.
+    the same way, so SearchResults[T] becomes SearchResults[Issue]. Unions are split, a type
+    alias is replaced by the forms it stands for, Never and NoReturn are dropped and a repeated
+    form keeps its first place. The forms are not checked here.
 
-    Raises TypeError if a type parameter with no default is left unfilled, if a default leads
-    back to itself, or if RequestForm[...] is never reached, as with a bare RequestForm.
+    Raises TypeError if a type parameter with no default is left unfilled, if a default or type
+    alias leads back to itself, if a type alias is given too many values, or if RequestForm[...]
+    is never reached, as with a bare RequestForm.
     """
     param_map: dict[TypeVar, tuple[object, ...]] = {}
 
@@ -62,7 +63,7 @@ def get_forms(
 def _fill_generic_form(
     entry: object,
     param_map: Mapping[TypeVar, tuple[object, ...]],
-    defaults_seen: frozenset[TypeVar],
+    already_seen: frozenset[TypeVar | TypeAliasType],
 ) -> object:
     """Return a generic form with the type parameters left inside it filled in.
 
@@ -92,7 +93,7 @@ def _fill_generic_form(
     filled_params: list[Any] = []
 
     for parameter in parameters:
-        parsed_arg = _parse_arg(parameter, param_map, defaults_seen)
+        parsed_arg = _parse_arg(parameter, param_map, already_seen)
 
         if not parsed_arg:
             # An empty tuple means the parameter was filled with Never. Skipping it would shift
@@ -127,19 +128,68 @@ def _fill_generic_form(
     return generic_class[all_args]
 
 
+def _parse_alias(
+    entry: object,
+    param_map: Mapping[TypeVar, tuple[object, ...]],
+    already_seen: frozenset[TypeVar | TypeAliasType],
+) -> tuple[object, ...]:
+    """Return the forms a type alias stands for, with its type parameters filled in.
+
+    With type WithShared[E] = E | RateLimited, WithShared[NotFound] gives NotFound and
+    RateLimited. The values in the brackets are written outside the alias, so they are filled
+    in from param_map. The alias's definition can only use its own type parameters, so it is
+    filled in from a new map that holds just those. One left out of the brackets takes its
+    default.
+
+    Raises TypeError if the alias is given more values than it has type parameters, or if it is
+    in already_seen, which means it leads back to itself.
+    """
+    # Cast is used here to quieten type checkers. Using get_origin where _parse_alias is
+    # called ensures that if entry is not a TypeAliasType then its origin is.
+    alias = cast(TypeAliasType, get_origin(entry) or entry)
+
+    # Raise an error if the alias leads to recursion.
+    # TODO: Change to ContractError once it exists.
+    if alias in already_seen:
+        raise TypeError(
+            f"The type alias {alias.__name__} leads back to itself, so its forms can never be "
+            "worked out. Change it so that it ends in forms."
+        )
+
+    # An alias can also have type parameters written as *Ts or **P, which cannot stand for a
+    # form and are not supported. The cast tells type checkers to expect only ordinary ones,
+    # such as E.
+    type_params = cast(tuple[TypeVar, ...], alias.__type_params__)
+
+    # Python allows more values than type parameters, and the extra ones would be lost without
+    # an error.
+    # TODO: Change to ContractError once it exists.
+    if len(get_args(entry)) > len(type_params):
+        raise TypeError(
+            f"The type alias {alias.__name__} was given {len(get_args(entry))} values in square "
+            f"brackets, but takes at most {len(type_params)}."
+        )
+
+    arg_list = [_parse_arg(arg, param_map, already_seen) for arg in get_args(entry)]
+    alias_map = dict(zip(type_params, arg_list, strict=False))
+
+    return _parse_arg(alias.__value__, alias_map, already_seen | {alias})
+
+
 def _parse_arg(
     arg: object,
     param_map: Mapping[TypeVar, tuple[object, ...]],
-    defaults_seen: frozenset[TypeVar] = frozenset(),
+    already_seen: frozenset[TypeVar | TypeAliasType] = frozenset(),
 ) -> tuple[object, ...]:
     """Return the forms in one slot of a request base, with its type parameters filled in.
 
     A type parameter takes the forms param_map holds for it, or else its default, which is
-    filled in the same way. A type parameter with neither raises TypeError. Any other entry
-    is passed to _fill_generic_form, which fills the type parameters inside
-    generic forms. defaults_seen holds the type parameters whose defaults are being followed
-    on this path, so a default that leads back to itself raises TypeError instead of looping
-    forever.
+    filled in the same way. A type parameter with neither raises TypeError. A type alias is
+    passed to _parse_alias, which gives the forms it stands for. Any other entry is passed to
+    _fill_generic_form, which fills the type parameters inside generic forms.
+
+    already_seen holds the type aliases and the type parameter defaults being followed on this
+    path, so one that leads back to itself raises TypeError instead of looping forever.
     """
     parsed_arg: tuple[object, ...] = ()
 
@@ -149,7 +199,7 @@ def _parse_arg(
                 # The layer below filled this type parameter, so use its forms.
                 parsed_arg += param_map[entry]
             elif entry.has_default():
-                if entry in defaults_seen:
+                if entry in already_seen:
                     # If a default is seen twice then the code loops and so is recursive.
                     # TODO: Change to ContractError once it exists.
                     raise TypeError(
@@ -159,7 +209,7 @@ def _parse_arg(
                     )
                 # Fill the default the same way, since it can be a union,
                 # another type parameter or a generic form.
-                parsed_arg += _parse_arg(entry.__default__, param_map, defaults_seen | {entry})
+                parsed_arg += _parse_arg(entry.__default__, param_map, already_seen | {entry})
             else:
                 # Nothing filled this type parameter and it has no default.
                 # TODO: Change to ContractError once it exists.
@@ -167,9 +217,11 @@ def _parse_arg(
                     f"Type parameter {entry.__name__} is left unfilled and has no default. Fill "
                     "it in with square brackets where its class is used, or give it a default."
                 )
+        elif isinstance(get_origin(entry) or entry, TypeAliasType):
+            parsed_arg += _parse_alias(entry, param_map, already_seen)
         else:
             # Fill unresolved type parameters such as those in a nested generic form.
-            parsed_arg += (_fill_generic_form(entry, param_map, defaults_seen),)
+            parsed_arg += (_fill_generic_form(entry, param_map, already_seen),)
 
     return parsed_arg
 

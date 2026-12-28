@@ -285,11 +285,11 @@ class TestFillGenericForm:
         _fill_generic_form(unfillable_entry, {}, frozenset())
         parse_arg.assert_not_called()
 
-    def test_calls_parse_arg_on_type_parameter_with_map_and_defaults_seen(self, parse_arg):
+    def test_calls_parse_arg_on_type_parameter_with_map_and_already_seen(self, parse_arg):
         param_map = {T: (FirstItem,)}
-        defaults_seen = frozenset({U})
-        _fill_generic_form(GenericForm[T], param_map, defaults_seen)
-        parse_arg.assert_called_once_with(T, param_map, defaults_seen)
+        already_seen = frozenset({U})
+        _fill_generic_form(GenericForm[T], param_map, already_seen)
+        parse_arg.assert_called_once_with(T, param_map, already_seen)
 
     def test_calls_parse_arg_only_on_type_parameters_left(self, parse_arg):
         parse_arg.side_effect = [(SecondItem,)]
@@ -457,7 +457,7 @@ class TestParseArg:
     def fill_generic_form(self, mocker):
         return mocker.patch(
             "call_contract.forms.read._fill_generic_form",
-            side_effect=lambda entry, param_map, defaults_seen: entry,
+            side_effect=lambda entry, param_map, already_seen: entry,
         )
 
     @pytest.fixture
@@ -491,12 +491,12 @@ class TestParseArg:
             _parse_arg(T, {OTHER_T: (FirstSuccess,)})
 
     @pytest.mark.parametrize(
-        "defaults_seen",
+        "already_seen",
         [frozenset(), frozenset({D})],
         ids=["not_followed", "already_followed"],
     )
-    def test_returns_mapped_forms_instead_of_default(self, defaults_seen):
-        assert _parse_arg(D, {D: (SecondSuccess,)}, defaults_seen) == (SecondSuccess,)
+    def test_returns_mapped_forms_instead_of_default(self, already_seen):
+        assert _parse_arg(D, {D: (SecondSuccess,)}, already_seen) == (SecondSuccess,)
 
     def test_does_not_call_parse_arg_on_default_of_mapped_type_parameter(self, recursion):
         _parse_arg(D, {D: (SecondSuccess,)})
@@ -526,18 +526,18 @@ class TestParseArg:
             _parse_arg(type_parameter, {})
 
     @pytest.mark.parametrize(
-        ("defaults_seen", "expected"),
+        ("already_seen", "expected"),
         [(frozenset(), frozenset({D})), (frozenset({U}), frozenset({U, D}))],
         ids=["none_followed", "one_followed"],
     )
-    def test_calls_parse_arg_on_default_with_map_and_type_parameter_added_to_defaults_seen(
-        self, recursion, defaults_seen, expected
+    def test_calls_parse_arg_on_default_with_map_and_type_parameter_added_to_already_seen(
+        self, recursion, already_seen, expected
     ):
         param_map = {T: (SecondSuccess,)}
-        _parse_arg(D, param_map, defaults_seen)
+        _parse_arg(D, param_map, already_seen)
         recursion.assert_called_once_with(FirstSuccess, param_map, expected)
 
-    def test_calls_parse_arg_on_each_default_with_separate_defaults_seen(
+    def test_calls_parse_arg_on_each_default_with_separate_already_seen(
         self, unpack_union, recursion
     ):
         unpack_union.side_effect = [(FIRST_DEFAULT, SECOND_DEFAULT), (FirstSuccess,), (FirstError,)]
@@ -601,13 +601,13 @@ class TestParseArg:
         ],
         ids=["form", "generic_form", "list", "unhashable", "string", "none"],
     )
-    def test_calls_fill_generic_form_on_non_type_parameter_with_map_and_defaults_seen(
+    def test_calls_fill_generic_form_on_non_type_parameter_with_map_and_already_seen(
         self, fill_generic_form, entry
     ):
         param_map = {T: (FirstSuccess,)}
-        defaults_seen = frozenset({U})
-        _parse_arg(entry, param_map, defaults_seen)
-        fill_generic_form.assert_called_once_with(entry, param_map, defaults_seen)
+        already_seen = frozenset({U})
+        _parse_arg(entry, param_map, already_seen)
+        fill_generic_form.assert_called_once_with(entry, param_map, already_seen)
 
     @pytest.mark.parametrize(
         "filled", [GenericForm[FirstItem], (FirstSuccess, SecondSuccess)], ids=["form", "tuple"]

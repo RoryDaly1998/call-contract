@@ -1,6 +1,6 @@
 # call-contract design
 
-**Status:** design agreed, v0 being built. **Last updated:** 2026-12-27.
+**Status:** design agreed, v0 being built. **Last updated:** 2026-12-28.
 
 Decisions, with the alternatives considered, are recorded in [decisions_log.md](decisions_log.md).
 
@@ -117,7 +117,7 @@ repo = client.call(GetRepo.Request(owner="octocat", repo="Hello-World"))    # ty
 - **You can give a list of forms a name, with a type alias** ([decision 65](decisions_log.md)). With `type SharedErrors = RateLimited | GitHubError`, `RequestForm[Ok, SharedErrors]` is the same as `RequestForm[Ok, RateLimited | GitHubError]`. The older `SharedErrors = RateLimited | GitHubError`, without `type`, works too.
   - **It works wherever forms are listed:** on its own, in a union, inside another alias, passed to a request base, or as a type parameter's default (§4.2). pyright, mypy and ty follow it in each of these (checked on pyright 1.1.414, mypy 2.5.0 and ty 1.4.0).
   - **It keeps its place in the order.** The alias's forms are tried where the alias is listed, in the order the alias gives them.
-  - **An alias can have type parameters of its own.** With `type WithShared[E: ErrorForm] = E | RateLimited | GitHubError`, `RequestForm[Ok, WithShared[NotFound]]` is the same as `RequestForm[Ok, NotFound | RateLimited | GitHubError]`. This is a lighter way to share errors than a request base (§4.2), for when the base would add nothing else. The parameters follow the same rules as a base's: one left out takes its default, one with no default must be filled in, and one filled with `Never` adds nothing. pyright, mypy and ty follow these aliases too (checked on the same versions).
+  - **An alias can have type parameters of its own.** With `type WithShared[E: ErrorForm] = E | RateLimited | GitHubError`, `RequestForm[Ok, WithShared[NotFound]]` is the same as `RequestForm[Ok, NotFound | RateLimited | GitHubError]`. This is a lighter way to share errors than a request base (§4.2), for when the base would add nothing else. The parameters follow the same rules as a base's: one left out takes its default, one with no default must be filled in, and one filled with `Never` adds nothing. pyright, mypy and ty follow these aliases too (checked on the same versions). Only ordinary type parameters, such as `E`, are supported: `*Ts` and `**P` are not, because neither stands for a form.
 
 ```python
 class GitHubError(ErrorForm):
