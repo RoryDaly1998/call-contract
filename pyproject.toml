@@ -43,7 +43,7 @@ dev = [
 
 
 [[tool.ty.overrides]]
-include = ["tests/integration/call_contract/forms/**"]
+include = ["tests/integration/call_contract/forms/**", "tests/unit/call_contract/forms/**"]
 
 [tool.ty.overrides.rules]
 invalid-type-arguments = "ignore"

@@ -7,6 +7,7 @@ from tests.helpers import FirstError, FirstSuccess, SecondSuccess, SharedError
 
 type PlainAlias = FirstSuccess | SecondSuccess
 type OneParameterAlias[A] = A | SharedError
+type TwoParameterAlias[A, B] = A | B
 
 
 class TypeParameters[
@@ -24,6 +25,10 @@ class TypeParameters[
 
 class SameNameTypeParameters[T, D](BaseModel):
     pass
+
+
+class OtherAliases:
+    type PlainAlias = FirstError
 
 
 class OtherForms:
@@ -66,6 +71,8 @@ class ThreeStepChain[A = FirstSuccess, B = A, C = B]:
     pass
 
 
+(ONLY_ALIAS_PARAMETER,) = OneParameterAlias.__type_params__
+FIRST_ALIAS_PARAMETER, SECOND_ALIAS_PARAMETER = TwoParameterAlias.__type_params__
 SELF_LOOP = SelfLoop.__type_params__[0]
 TWO_STEP_LOOP = TwoStepLoop.__type_params__[0]
 THREE_STEP_LOOP = ThreeStepLoop.__type_params__[0]

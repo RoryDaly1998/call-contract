@@ -1,6 +1,6 @@
 from types import NoneType
-from typing import Annotated, Any, Literal, Never, NoReturn, TypeVar
-from unittest.mock import call
+from typing import Annotated, Any, Literal, Never, NoReturn, TypeAliasType, TypeVar
+from unittest.mock import ANY, call
 
 import pytest
 from pydantic import BaseModel, PydanticSchemaGenerationError
@@ -8,6 +8,7 @@ from pydantic import BaseModel, PydanticSchemaGenerationError
 from call_contract.forms import RequestForm, SuccessForm
 from call_contract.forms.read import (
     _fill_generic_form,
+    _parse_alias,
     _parse_arg,
     _remove_repeats,
     _unpack_union,
@@ -37,11 +38,14 @@ from tests.helpers import (
 )
 from tests.unit.call_contract.forms.helpers import (
     ALIAS_DEFAULT,
+    FIRST_ALIAS_PARAMETER,
     FIRST_DEFAULT,
     NEVER_DEFAULT,
     NONE_DEFAULT,
+    ONLY_ALIAS_PARAMETER,
     OTHER_D,
     OTHER_T,
+    SECOND_ALIAS_PARAMETER,
     SECOND_DEFAULT,
     SELF_LOOP,
     THREE_STEP_CHAIN_END,
@@ -50,12 +54,14 @@ from tests.unit.call_contract.forms.helpers import (
     TWO_STEP_LOOP,
     D,
     OneParameterAlias,
+    OtherAliases,
     OtherForms,
     PlainAlias,
     ReorderedParametersRequestForm,
     SelfContainingForm,
     T,
     ThreeParameterForm,
+    TwoParameterAlias,
     U,
 )
 
@@ -455,6 +461,184 @@ class TestFillGenericForm:
         parse_arg.side_effect = [parsed]
         filled_form = _fill_generic_form(GenericForm[T], {}, frozenset())
         assert vars(filled_form)["__pydantic_generic_metadata__"]["args"] == (expected,)
+
+
+class TestParseAlias:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("entry", "name"),
+        [(PlainAlias, "PlainAlias"), (OneParameterAlias[FirstError], "OneParameterAlias")],
+        ids=["plain", "filled"],
+    )
+    def test_raises_loop_error_for_type_alias_already_followed(self, parse_arg, entry, name):
+        with pytest.raises(TypeError, match=f"type alias {name} leads back to itself"):
+            _parse_alias(entry, {}, frozenset({PlainAlias, OneParameterAlias}))
+
+    def test_returns_forms_when_other_type_alias_with_same_name_was_followed(self, parse_arg):
+        parse_arg.side_effect = [(FirstSuccess,)]
+        assert _parse_alias(PlainAlias, {}, frozenset({OtherAliases.PlainAlias})) == (FirstSuccess,)
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("entry", "message"),
+        [
+            (
+                OneParameterAlias[FirstError, SecondError],
+                "OneParameterAlias was given 2 values in square brackets, but takes at most 1",
+            ),
+            (
+                TwoParameterAlias[FirstError, SecondError, ThirdError],
+                "TwoParameterAlias was given 3 values in square brackets, but takes at most 2",
+            ),
+        ],
+        ids=["two_values_for_one_parameter", "three_values_for_two_parameters"],
+    )
+    def test_raises_type_error_when_given_more_values_than_type_parameters(
+        self, parse_arg, entry, message
+    ):
+        with pytest.raises(TypeError, match=message):
+            _parse_alias(entry, {}, frozenset())
+
+    def test_raises_too_many_values_error_when_parse_arg_would_also_raise(self, parse_arg):
+        parse_arg.side_effect = TypeError("left unfilled")
+        with pytest.raises(TypeError, match="was given 2 values"):
+            _parse_alias(OneParameterAlias[T, FirstError], {}, frozenset())
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("entry", "values"),
+        [
+            (PlainAlias, []),
+            (OneParameterAlias[T], [T]),
+            (OneParameterAlias[None], [None]),
+            (
+                OneParameterAlias[Annotated[FirstError, {"x": 1}]],
+                [Annotated[FirstError, {"x": 1}]],
+            ),
+            (TwoParameterAlias[SecondError, FirstError], [SecondError, FirstError]),
+            (OneParameterAlias[OneParameterAlias[FirstError]], [OneParameterAlias[FirstError]]),
+        ],
+        ids=[
+            "no_values",
+            "one_value",
+            "none_value",
+            "unhashable_value",
+            "two_values",
+            "same_type_alias_as_value",
+        ],
+    )
+    def test_calls_parse_arg_on_each_value_in_order_with_map_and_already_seen(
+        self, parse_arg, entry, values
+    ):
+        param_map = {T: (FirstError,)}
+        already_seen = frozenset({U})
+        _parse_alias(entry, param_map, already_seen)
+        assert parse_arg.call_args_list[:-1] == [
+            call(value, param_map, already_seen) for value in values
+        ]
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("entry", "alias", "parsed_values", "expected"),
+        [
+            (PlainAlias, PlainAlias, [], {}),
+            (
+                OneParameterAlias[FirstError],
+                OneParameterAlias,
+                [(FirstError,)],
+                {ONLY_ALIAS_PARAMETER: (FirstError,)},
+            ),
+            (
+                TwoParameterAlias[FirstError, SecondError],
+                TwoParameterAlias,
+                [(FirstError,), (SecondError,)],
+                {FIRST_ALIAS_PARAMETER: (FirstError,), SECOND_ALIAS_PARAMETER: (SecondError,)},
+            ),
+            (
+                TwoParameterAlias[FirstError, FirstError],
+                TwoParameterAlias,
+                [(FirstError,), (FirstError,)],
+                {FIRST_ALIAS_PARAMETER: (FirstError,), SECOND_ALIAS_PARAMETER: (FirstError,)},
+            ),
+            (
+                TwoParameterAlias[FirstError],
+                TwoParameterAlias,
+                [(FirstError,)],
+                {FIRST_ALIAS_PARAMETER: (FirstError,)},
+            ),
+            (TwoParameterAlias, TwoParameterAlias, [], {}),
+            (OneParameterAlias[Never], OneParameterAlias, [()], {ONLY_ALIAS_PARAMETER: ()}),
+            (
+                OneParameterAlias[FirstError | SecondError],
+                OneParameterAlias,
+                [(FirstError, SecondError)],
+                {ONLY_ALIAS_PARAMETER: (FirstError, SecondError)},
+            ),
+        ],
+        ids=[
+            "plain",
+            "one_value",
+            "two_values",
+            "same_value_twice",
+            "last_value_left_out",
+            "all_values_left_out",
+            "value_with_no_forms",
+            "value_with_several_forms",
+        ],
+    )
+    def test_calls_parse_arg_on_definition_with_map_of_own_type_parameters(
+        self, parse_arg, entry, alias, parsed_values, expected
+    ):
+        parse_arg.side_effect = [*parsed_values, ()]
+        _parse_alias(entry, {T: (ThirdError,)}, frozenset())
+        parse_arg.assert_called_with(alias.__value__, expected, ANY)
+
+    @pytest.mark.parametrize(
+        ("entry", "already_seen", "expected"),
+        [
+            (PlainAlias, frozenset(), frozenset({PlainAlias})),
+            (PlainAlias, frozenset({U}), frozenset({U, PlainAlias})),
+            (OneParameterAlias[FirstError], frozenset(), frozenset({OneParameterAlias})),
+            (OneParameterAlias[()], frozenset(), frozenset({OneParameterAlias})),
+        ],
+        ids=["none_followed", "one_followed", "filled", "empty_brackets"],
+    )
+    def test_calls_parse_arg_on_definition_with_type_alias_added_to_already_seen(
+        self, parse_arg, entry, already_seen, expected
+    ):
+        _parse_alias(entry, {}, already_seen)
+        parse_arg.assert_called_with(ANY, ANY, expected)
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "forms",
+        [(), (FirstError,), (FirstError, SharedError)],
+        ids=["no_forms", "one_form", "several_forms"],
+    )
+    def test_returns_forms_from_definition(self, parse_arg, forms):
+        parse_arg.side_effect = [(SecondError,), forms]
+        assert _parse_alias(OneParameterAlias[SecondError], {}, frozenset()) == forms
+
+    @pytest.mark.parametrize(
+        "parsed",
+        [[TypeError("left unfilled")], [(FirstError,), TypeError("left unfilled")]],
+        ids=["value", "definition"],
+    )
+    def test_propagates_error_from_parse_arg(self, parse_arg, parsed):
+        parse_arg.side_effect = parsed
+        with pytest.raises(TypeError, match="left unfilled"):
+            _parse_alias(OneParameterAlias[FirstError], {}, frozenset())
+
+    def test_propagates_name_error_when_class_in_definition_is_not_defined(self, mocker, parse_arg):
+        alias = mocker.Mock(spec=TypeAliasType, __type_params__=())
+        type(alias).__value__ = mocker.PropertyMock(side_effect=NameError("Missing"))
+        with pytest.raises(NameError, match="Missing"):
+            _parse_alias(alias, {}, frozenset())
+
+    def test_leaves_param_map_unchanged(self, parse_arg):
+        param_map = {T: (FirstError,)}
+        _parse_alias(OneParameterAlias[T], param_map, frozenset())
+        assert param_map == {T: (FirstError,)}
 
 
 class TestParseArg:
