@@ -11,7 +11,6 @@ from tests.helpers import (
     FirstSuccess,
     FixedSuccessRequestForm,
     GenericClass,
-    GenericErrorForm,
     GenericForm,
     NestedGenericForm,
     OptionalFieldForm,
@@ -37,6 +36,7 @@ from tests.integration.call_contract.forms.helpers import (
     DefaultItemRequestForm,
     FieldsModelRequestForm,
     FormOrGenericFormRequestForm,
+    GenericErrorForm,
     GenericErrorFormRequestForm,
     GenericFormDefaultRequestForm,
     GenericFormLoopRequestForm,
@@ -72,28 +72,26 @@ pytestmark = pytest.mark.integration
 
 
 class TestGetFormsPlainRequests:
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("request_class", "expected"),
         [
-            pytest.param(
+            (
                 build_request(RequestForm[FirstSuccess]),
                 ((FirstSuccess,), ()),
-                marks=pytest.mark.doc_example,
             ),
             (
                 build_request(RequestForm[FirstSuccess, FirstError]),
                 ((FirstSuccess,), (FirstError,)),
             ),
-            pytest.param(
+            (
                 build_request(RequestForm[FirstSuccess | SecondSuccess, FirstError | SecondError]),
                 ((FirstSuccess, SecondSuccess), (FirstError, SecondError)),
-                marks=pytest.mark.doc_example,
             ),
             (build_request(RequestForm[FirstSuccess, Never]), ((FirstSuccess,), ())),
-            pytest.param(
+            (
                 build_request(RequestForm[FirstSuccess, NoReturn]),
                 ((FirstSuccess,), ()),
-                marks=pytest.mark.doc_example,
             ),
             (
                 build_request(RequestForm[FirstSuccess, FirstError | Never]),
@@ -126,27 +124,25 @@ class TestGetFormsPlainRequests:
 
 
 class TestGetFormsStackedBases:
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("request_class", "expected"),
         [
-            pytest.param(
+            (
                 build_request(SharedErrorRequestForm[FirstSuccess, FirstError]),
                 ((FirstSuccess,), (FirstError, SharedError)),
-                marks=pytest.mark.doc_example,
             ),
-            pytest.param(
+            (
                 build_request(SharedErrorRequestForm[FirstSuccess]),
                 ((FirstSuccess,), (SharedError,)),
-                marks=pytest.mark.doc_example,
             ),
             (
                 build_request(SharedErrorRequestForm[FirstSuccess | SecondSuccess, FirstError]),
                 ((FirstSuccess, SecondSuccess), (FirstError, SharedError)),
             ),
-            pytest.param(
+            (
                 build_request(TwoSharedErrorsRequestForm[FirstSuccess, FirstError]),
                 ((FirstSuccess,), (FirstError, SecondSharedError, SharedError)),
-                marks=pytest.mark.doc_example,
             ),
             (
                 build_request(
@@ -189,22 +185,21 @@ class TestGetFormsStackedBases:
     def test_returns_forms_from_every_layer(self, request_class, expected):
         assert get_forms(request_class) == expected
 
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("request_class", "expected"),
         [
-            pytest.param(
+            (
                 build_request(SharedErrorRequestForm[FirstSuccess, SharedError | FirstError]),
                 ((FirstSuccess,), (SharedError, FirstError)),
-                marks=pytest.mark.doc_example,
             ),
             (
                 build_request(SharedFirstRequestForm[FirstSuccess, FirstError]),
                 ((FirstSuccess,), (SharedError, FirstError)),
             ),
-            pytest.param(
+            (
                 build_request(SharedBeforeAddedRequestForm[FirstSuccess, FirstError]),
                 ((FirstSuccess,), (FirstError, SharedError, SecondSharedError)),
-                marks=pytest.mark.doc_example,
             ),
             (
                 build_request(
@@ -232,23 +227,22 @@ class TestGetFormsStackedBases:
 
 
 class TestGetFormsDefaults:
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("request_class", "expected"),
         [
-            pytest.param(
+            (
                 build_request(FixedSuccessRequestForm),
                 ((FirstSuccess,), (SharedError,)),
-                marks=pytest.mark.doc_example,
             ),
             (
                 build_request(UnionDefaultRequestForm[FirstSuccess]),
                 ((FirstSuccess,), (FirstError, SecondError)),
             ),
             (build_request(AllDefaultsRequestForm), ((FirstSuccess,), (FirstError, SecondError))),
-            pytest.param(
+            (
                 build_request(ChainedDefaultsRequestForm),
                 ((FirstSuccess,), (FirstError, SecondError)),
-                marks=pytest.mark.doc_example,
             ),
             (
                 build_request(ChainedDefaultsRequestForm[SecondError]),
@@ -284,20 +278,15 @@ class TestGetFormsDefaults:
 
 
 class TestGetFormsPlainClasses:
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "request_class",
         [
             build_request(PlainClass, SharedErrorRequestForm[FirstSuccess, FirstError]),
             build_request(SharedErrorRequestForm[FirstSuccess, FirstError], PlainClass),
             build_request(GenericClass[int], SharedErrorRequestForm[FirstSuccess, FirstError]),
-            pytest.param(
-                build_request(GenericModelFirstRequestForm[FirstSuccess, FirstError]),
-                marks=pytest.mark.doc_example,
-            ),
-            pytest.param(
-                build_request(GenericModelLastRequestForm[FirstSuccess, FirstError]),
-                marks=pytest.mark.doc_example,
-            ),
+            build_request(GenericModelFirstRequestForm[FirstSuccess, FirstError]),
+            build_request(GenericModelLastRequestForm[FirstSuccess, FirstError]),
             build_request(FieldsModelRequestForm[FirstSuccess, FirstError]),
         ],
         ids=[
@@ -314,18 +303,17 @@ class TestGetFormsPlainClasses:
 
 
 class TestGetFormsGenericForms:
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("request_class", "expected"),
         [
-            pytest.param(
+            (
                 build_request(GenericFormRequestForm[FirstItem]),
                 ((GenericForm[FirstItem],), (SharedError,)),
-                marks=pytest.mark.doc_example,
             ),
-            pytest.param(
+            (
                 build_request(GenericFormRequestForm[FirstItem | SecondItem]),
                 ((GenericForm[FirstItem | SecondItem],), (SharedError,)),
-                marks=pytest.mark.doc_example,
             ),
             (
                 build_request(GenericFormRequestForm[FirstItem | Never]),
@@ -351,10 +339,9 @@ class TestGetFormsGenericForms:
                 build_request(FormOrGenericFormRequestForm[FirstSuccess]),
                 ((FirstSuccess, GenericForm[FirstSuccess]), ()),
             ),
-            pytest.param(
+            (
                 build_request(RepeatAfterFillRequestForm[FirstItem]),
                 ((GenericForm[FirstItem],), ()),
-                marks=pytest.mark.doc_example,
             ),
             (
                 build_request(PartlyFilledRepeatRequestForm[SecondItem]),
@@ -364,16 +351,14 @@ class TestGetFormsGenericForms:
                 build_request(GenericErrorFormRequestForm[str]),
                 ((FirstSuccess,), (GenericErrorForm[str],)),
             ),
-            pytest.param(
+            (
                 build_request(RequestForm[DefaultedGenericForm]),
                 ((DefaultedGenericForm[FirstItem],), ()),
-                marks=pytest.mark.doc_example,
             ),
             (build_request(DefaultItemRequestForm), ((GenericForm[FirstItem],), ())),
-            pytest.param(
+            (
                 build_request(OptionalFieldFormRequestForm[Never]),
                 ((OptionalFieldForm[Never],), ()),
-                marks=pytest.mark.doc_example,
             ),
             (build_request(RequestForm[GenericForm[FirstItem]]), ((GenericForm[FirstItem],), ())),
         ],
@@ -437,13 +422,12 @@ class TestGetFormsPassThrough:
 
 
 class TestGetFormsErrors:
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("request_class", "name"),
         [
-            pytest.param(build_request(SharedErrorRequestForm), "S", marks=pytest.mark.doc_example),
-            pytest.param(
-                build_request(RequestForm[GenericForm]), "T", marks=pytest.mark.doc_example
-            ),
+            (build_request(SharedErrorRequestForm), "S"),
+            (build_request(RequestForm[GenericForm]), "T"),
         ],
         ids=["bare_base", "bare_generic_form"],
     )
@@ -451,11 +435,12 @@ class TestGetFormsErrors:
         with pytest.raises(TypeError, match=f"Type parameter {name} is left unfilled"):
             get_forms(request_class)
 
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "request_class",
         [
-            pytest.param(build_request(SelfLoopRequestForm), marks=pytest.mark.doc_example),
-            pytest.param(build_request(TwoStepLoopRequestForm), marks=pytest.mark.doc_example),
+            build_request(SelfLoopRequestForm),
+            build_request(TwoStepLoopRequestForm),
             build_request(ThreeStepLoopRequestForm),
             build_request(UnionLoopRequestForm),
             build_request(GenericFormLoopRequestForm),

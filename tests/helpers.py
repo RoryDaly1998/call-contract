@@ -61,10 +61,6 @@ class NestedGenericForm[T](SuccessForm):
     pages: list[GenericForm[T]]
 
 
-class GenericErrorForm[T](ErrorForm):
-    detail: T
-
-
 class PlainClass:
     pass
 

@@ -8,7 +8,6 @@ from tests.helpers import (
     FirstItem,
     FirstSuccess,
     FixedSuccessRequestForm,
-    GenericErrorForm,
     GenericForm,
     GenericModel,
     NestedGenericForm,
@@ -216,6 +215,10 @@ class FormOrGenericFormRequestForm[S: SuccessForm](RequestForm[S | GenericForm[S
 
 class RepeatAfterFillRequestForm[T](RequestForm[GenericForm[T] | GenericForm[FirstItem]]):
     pass
+
+
+class GenericErrorForm[T](ErrorForm):
+    detail: T
 
 
 class GenericErrorFormRequestForm[T](RequestForm[FirstSuccess, GenericErrorForm[T]]):
