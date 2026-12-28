@@ -11,19 +11,58 @@ from tests.helpers import (
     GenericForm,
     GenericModel,
     NestedGenericForm,
+    OneParameterAlias,
     OptionalFieldForm,
     SecondError,
     SecondItem,
     SecondSharedError,
     SecondSuccess,
+    SelfContainingForm,
     SharedError,
     SharedErrorRequestForm,
     ThirdError,
+    TwoParameterAlias,
     TwoParameterForm,
 )
 
 if TYPE_CHECKING:
     from tests.helpers import FirstSuccess as TypeCheckingOnlyForm
+
+type ErrorAlias = FirstError | SecondError
+type AliasOfAlias = ThirdError | ErrorAlias
+type NeverAlias = Never
+type NoReturnAlias = NoReturn
+type SecondLayerAlias[A] = A | SecondSharedError
+type SwappedAlias[A, B] = TwoParameterAlias[B, A]
+type DefaultedAlias[A, B = SecondError] = A | B
+type EarlierDefaultAlias[A, B = A] = B | SharedError
+type AllDefaultsAlias[A = FirstError] = A | SharedError
+type UnusedParameterAlias[A] = FirstError
+type OuterAlias[A] = OneParameterAlias[A] | ThirdError
+type ItemsAlias = FirstItem | SecondItem
+type ItemAlias[I] = I | SecondItem
+type NoneAlias[I] = I | None
+type RecursiveItemAlias = FirstItem | list[RecursiveItemAlias]
+type SuccessAlias[A] = A | SecondSuccess
+type GenericFormAlias[I] = GenericForm[I] | SecondSuccess
+type AliasInFormInAlias[I] = GenericFormAlias[ItemAlias[I]]
+type BareGenericFormAlias = GenericForm
+type FormInsideItselfAlias = GenericForm[FormInsideItselfAlias]
+type DefaultedGenericFormAlias = DefaultedGenericForm
+type SelfLoopAlias = SelfLoopAlias | FirstError
+type TwoStepLoopAlias = OtherStepLoopAlias | FirstError
+type OtherStepLoopAlias = TwoStepLoopAlias | SecondError
+type GrowingLoopAlias[A] = GrowingLoopAlias[A | FirstError] | SecondError
+type DefaultLoopAlias[A = DefaultLoopAlias] = A | FirstError
+type TooManyValuesLoopAlias[A] = TooManyValuesLoopAlias[A, A] | FirstError
+type MissingAlias = TypeCheckingOnlyForm | FirstSuccess
+type UndeclaredParameterAlias = UNDECLARED_PARAMETER | FirstError
+
+OlderAlias = FirstError | SecondError
+
+
+class SameNameAliases:
+    type ErrorAlias = AliasOfAlias | SharedError
 
 
 class LayerOneError(ErrorForm):
@@ -229,6 +268,10 @@ class DefaultedGenericForm[T = FirstItem](SuccessForm):
     items: list[T]
 
 
+class BareFormDefaultRequestForm[T: SuccessForm = DefaultedGenericForm](RequestForm[T]):
+    pass
+
+
 class DefaultItemRequestForm[T = FirstItem](RequestForm[GenericForm[T]]):
     pass
 
@@ -239,3 +282,168 @@ class OptionalFieldFormRequestForm[T](RequestForm[OptionalFieldForm[T]]):
 
 class MissingDefaultRequestForm[S: SuccessForm = TypeCheckingOnlyForm](RequestForm[S]):
     pass
+
+
+class SubclassForm(FirstSuccess):
+    pass
+
+
+class SameNameParameterRequestForm[E: ErrorForm = Never](NonGenericRequestForm):
+    pass
+
+
+class SharedDefaultsRequestForm[
+    E1: ErrorForm = FirstError,
+    E2: ErrorForm = E1,
+    E3: ErrorForm = E1,
+](RequestForm[FirstSuccess, E2 | SecondError | E3]):
+    pass
+
+
+class EarlierParameterInFormRequestForm[T, S: SuccessForm = GenericForm[T]](RequestForm[S]):
+    pass
+
+
+class SameParameterTwiceRequestForm[T](RequestForm[TwoParameterForm[T, T]]):
+    pass
+
+
+class BothSlotsRequestForm[T](RequestForm[GenericForm[T], GenericErrorForm[T]]):
+    pass
+
+
+class ListItemRequestForm[T](RequestForm[GenericForm[list[T]]]):
+    pass
+
+
+class FormItemRequestForm[T](RequestForm[GenericForm[OptionalFieldForm[T]]]):
+    pass
+
+
+class SelfContainingFormRequestForm[T](RequestForm[SelfContainingForm[T]]):
+    pass
+
+
+class GenericFormSubclass[T](GenericForm[T]):
+    pass
+
+
+class GenericFormSubclassRequestForm[T](RequestForm[GenericFormSubclass[T]]):
+    pass
+
+
+class FilledFormSubclass(GenericForm[FirstItem]):
+    pass
+
+
+class EarlierDefaultForm[A, B = A](SuccessForm):
+    first: A
+    second: B
+
+
+class EarlierDefaultFormRequestForm[T](RequestForm[EarlierDefaultForm[T]]):
+    pass
+
+
+class NoneUnionRequestForm[T](RequestForm[OptionalFieldForm[T | None]]):
+    pass
+
+
+class NestedNoneUnionRequestForm[T](RequestForm[OptionalFieldForm[list[T | None]]]):
+    pass
+
+
+class NoneRepeatRequestForm[T](RequestForm[OptionalFieldForm[T | None] | OptionalFieldForm[None]]):
+    pass
+
+
+class NestedNoneRepeatRequestForm[T](
+    RequestForm[OptionalFieldForm[list[T | None]] | OptionalFieldForm[list[None]]]
+):
+    pass
+
+
+class AliasDefaultRequestForm[S: SuccessForm, E: ErrorForm = ErrorAlias](
+    RequestForm[S, E | SharedError]
+):
+    pass
+
+
+class AliasRequestForm[S: SuccessForm, E: ErrorForm = Never](RequestForm[S, OneParameterAlias[E]]):
+    pass
+
+
+class TwoAliasLayersRequestForm[S: SuccessForm, E: ErrorForm = Never](
+    AliasRequestForm[S, SecondLayerAlias[E]]
+):
+    pass
+
+
+class AliasInFormInAliasRequestForm[T](RequestForm[AliasInFormInAlias[T]]):
+    pass
+
+
+class AliasInFormRequestForm[T](RequestForm[GenericForm[ItemAlias[T]]]):
+    pass
+
+
+class AliasInFormInAliasValueRequestForm[T](RequestForm[SuccessAlias[GenericForm[ItemAlias[T]]]]):
+    pass
+
+
+class AliasDefaultItemRequestForm[T = ItemAlias[FirstItem]](RequestForm[GenericForm[T]]):
+    pass
+
+
+class RepeatThroughAliasRequestForm[T](RequestForm[GenericFormAlias[T] | GenericForm[FirstItem]]):
+    pass
+
+
+class EveryFeatureRequestForm[T, E: ErrorForm = ErrorAlias](
+    GenericModel[int], RequestForm[GenericFormAlias[T], OneParameterAlias[E] | GenericErrorForm[T]]
+):
+    pass
+
+
+class EveryFeatureLayerRequestForm[T = FirstItem, E: ErrorForm = Never](
+    EveryFeatureRequestForm[ItemAlias[T], E | ThirdError]
+):
+    pass
+
+
+class ListRepeatRequestForm[E](RequestForm[FirstSuccess, E | list[FirstError]]):
+    pass
+
+
+class ListOfParameterRequestForm[T](RequestForm[list[T]]):
+    pass
+
+
+class UnfilledDefaultRequestForm[A: SuccessForm, B: SuccessForm = A](RequestForm[B]):
+    pass
+
+
+class AliasLoopDefaultRequestForm[S: SuccessForm = SelfLoopAlias](RequestForm[S]):
+    pass
+
+
+class LoopThroughAliasRequestForm[S: SuccessForm = SuccessAlias[S]](RequestForm[S]):
+    pass
+
+
+class UnfilledThenLoopRequestForm[S: SuccessForm, E: ErrorForm = E](RequestForm[S, E]):
+    pass
+
+
+class LoopThenUnfilledRequestForm[E: ErrorForm, S: SuccessForm = S](RequestForm[S, E]):
+    pass
+
+
+class UndeclaredParameterRequestForm[E: ErrorForm](
+    RequestForm[FirstSuccess, UndeclaredParameterAlias]
+):
+    pass
+
+
+(LIST_PARAMETER,) = ListOfParameterRequestForm.__pydantic_generic_metadata__["parameters"]
+(UNDECLARED_PARAMETER,) = UndeclaredParameterRequestForm.__pydantic_generic_metadata__["parameters"]

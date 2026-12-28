@@ -2,12 +2,14 @@ from typing import Never
 
 from pydantic import BaseModel
 
-from call_contract.forms import ErrorForm, RequestForm, SuccessForm
-from tests.helpers import FirstError, FirstSuccess, SecondSuccess, SharedError
-
-type PlainAlias = FirstSuccess | SecondSuccess
-type OneParameterAlias[A] = A | SharedError
-type TwoParameterAlias[A, B] = A | B
+from call_contract.forms import SuccessForm
+from tests.helpers import (
+    FirstError,
+    FirstSuccess,
+    OneParameterAlias,
+    PlainAlias,
+    TwoParameterAlias,
+)
 
 
 class TypeParameters[
@@ -29,20 +31,6 @@ class SameNameTypeParameters[T, D](BaseModel):
 
 class OtherAliases:
     type PlainAlias = FirstError
-
-
-class OtherForms:
-    class FirstSuccess(SuccessForm):
-        pass
-
-
-class ReorderedParametersRequestForm[E: ErrorForm, T, S: SuccessForm](RequestForm[S, E]):
-    pass
-
-
-class SelfContainingForm[T](SuccessForm):
-    value: T
-    children: list[SelfContainingForm[T]]
 
 
 class ThreeParameterForm[A, B, C](SuccessForm):

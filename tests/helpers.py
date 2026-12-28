@@ -5,6 +5,10 @@ from pydantic import BaseModel
 
 from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 
+type PlainAlias = FirstSuccess | SecondSuccess
+type OneParameterAlias[A] = A | SharedError
+type TwoParameterAlias[A, B] = A | B
+
 
 class FirstSuccess(SuccessForm):
     pass
@@ -61,6 +65,16 @@ class NestedGenericForm[T](SuccessForm):
     pages: list[GenericForm[T]]
 
 
+class OtherForms:
+    class FirstSuccess(SuccessForm):
+        pass
+
+
+class SelfContainingForm[T](SuccessForm):
+    value: T
+    children: list[SelfContainingForm[T]]
+
+
 class PlainClass:
     pass
 
@@ -84,6 +98,10 @@ class TwoSharedErrorsRequestForm[S: SuccessForm, E: ErrorForm = Never](
 
 
 class FixedSuccessRequestForm[E: ErrorForm = Never](RequestForm[FirstSuccess, E | SharedError]):
+    pass
+
+
+class ReorderedParametersRequestForm[E: ErrorForm, T, S: SuccessForm](RequestForm[S, E]):
     pass
 
 

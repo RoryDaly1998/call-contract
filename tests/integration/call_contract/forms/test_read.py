@@ -1,7 +1,9 @@
+from operator import methodcaller
+from types import NoneType
 from typing import Annotated, Literal, Never, NoReturn
 
 import pytest
-from pydantic import BaseModel, PydanticSchemaGenerationError
+from pydantic import BaseModel, PydanticSchemaGenerationError, ValidationError
 
 from call_contract.forms import RequestForm
 from call_contract.forms.read import get_forms
@@ -13,59 +15,128 @@ from tests.helpers import (
     GenericClass,
     GenericForm,
     NestedGenericForm,
+    OneParameterAlias,
     OptionalFieldForm,
+    OtherForms,
+    PlainAlias,
     PlainClass,
+    ReorderedParametersRequestForm,
     SecondError,
     SecondItem,
     SecondSharedError,
     SecondSuccess,
+    SelfContainingForm,
     SharedError,
     SharedErrorRequestForm,
     ThirdError,
+    TwoParameterAlias,
     TwoParameterForm,
     TwoSharedErrorsRequestForm,
     build_request,
 )
 from tests.integration.call_contract.forms.helpers import (
+    LIST_PARAMETER,
     AddsSuccessRequestForm,
     AddsThirdErrorRequestForm,
+    AliasDefaultItemRequestForm,
+    AliasDefaultRequestForm,
+    AliasInFormInAliasRequestForm,
+    AliasInFormInAliasValueRequestForm,
+    AliasInFormRequestForm,
+    AliasLoopDefaultRequestForm,
+    AliasOfAlias,
+    AliasRequestForm,
+    AllDefaultsAlias,
     AllDefaultsRequestForm,
+    BareFormDefaultRequestForm,
+    BareGenericFormAlias,
     BareMiddleRequestForm,
+    BothSlotsRequestForm,
     ChainedDefaultsRequestForm,
+    DefaultedAlias,
     DefaultedGenericForm,
+    DefaultedGenericFormAlias,
     DefaultItemRequestForm,
+    DefaultLoopAlias,
+    EarlierDefaultAlias,
+    EarlierDefaultForm,
+    EarlierDefaultFormRequestForm,
+    EarlierParameterInFormRequestForm,
+    ErrorAlias,
+    EveryFeatureLayerRequestForm,
     FieldsModelRequestForm,
+    FilledFormSubclass,
+    FormInsideItselfAlias,
+    FormItemRequestForm,
     FormOrGenericFormRequestForm,
     GenericErrorForm,
     GenericErrorFormRequestForm,
+    GenericFormAlias,
     GenericFormDefaultRequestForm,
     GenericFormLoopRequestForm,
     GenericFormRequestForm,
+    GenericFormSubclass,
+    GenericFormSubclassRequestForm,
     GenericModelFirstRequestForm,
     GenericModelLastRequestForm,
+    GrowingLoopAlias,
+    ItemAlias,
+    ItemsAlias,
     LayerFourError,
     LayerFourRequestForm,
     LayerOneError,
     LayerThreeError,
     LayerTwoError,
+    ListItemRequestForm,
+    ListOfParameterRequestForm,
+    ListRepeatRequestForm,
+    LoopThenUnfilledRequestForm,
+    LoopThroughAliasRequestForm,
+    MissingAlias,
     MissingDefaultRequestForm,
     NestedGenericFormRequestForm,
+    NestedNoneRepeatRequestForm,
+    NestedNoneUnionRequestForm,
+    NeverAlias,
+    NoneAlias,
+    NoneRepeatRequestForm,
+    NoneUnionRequestForm,
     NonGenericRequestForm,
+    NoReturnAlias,
     NoReturnDefaultRequestForm,
+    OlderAlias,
     OptionalFieldFormRequestForm,
+    OuterAlias,
     OuterGenericFormRequestForm,
     PartlyFilledFormRequestForm,
     PartlyFilledRepeatRequestForm,
+    RecursiveItemAlias,
     RepeatAfterFillRequestForm,
+    RepeatThroughAliasRequestForm,
+    SameNameAliases,
+    SameNameParameterRequestForm,
+    SameParameterTwiceRequestForm,
+    SelfContainingFormRequestForm,
+    SelfLoopAlias,
     SelfLoopRequestForm,
     SharedBeforeAddedRequestForm,
+    SharedDefaultsRequestForm,
     SharedFirstRequestForm,
+    SubclassForm,
+    SwappedAlias,
     ThreeStepLoopRequestForm,
+    TooManyValuesLoopAlias,
+    TwoAliasLayersRequestForm,
     TwoParameterFormRequestForm,
+    TwoStepLoopAlias,
     TwoStepLoopRequestForm,
+    UndeclaredParameterRequestForm,
+    UnfilledDefaultRequestForm,
+    UnfilledThenLoopRequestForm,
     UnionDefaultRequestForm,
     UnionLoopRequestForm,
     UnrelatedParameterRequestForm,
+    UnusedParameterAlias,
 )
 
 pytestmark = pytest.mark.integration
@@ -88,7 +159,6 @@ class TestGetFormsPlainRequests:
                 build_request(RequestForm[FirstSuccess | SecondSuccess, FirstError | SecondError]),
                 ((FirstSuccess, SecondSuccess), (FirstError, SecondError)),
             ),
-            (build_request(RequestForm[FirstSuccess, Never]), ((FirstSuccess,), ())),
             (
                 build_request(RequestForm[FirstSuccess, NoReturn]),
                 ((FirstSuccess,), ()),
@@ -111,7 +181,6 @@ class TestGetFormsPlainRequests:
             "success_only",
             "success_and_error",
             "unions_in_both_slots",
-            "never_error_slot",
             "no_return_error_slot",
             "never_in_union",
             "no_return_in_union",
@@ -169,6 +238,14 @@ class TestGetFormsStackedBases:
                 ((FirstSuccess, SecondSuccess), (SharedError,)),
             ),
             (build_request(NonGenericRequestForm), ((FirstSuccess,), (SharedError,))),
+            (
+                build_request(ReorderedParametersRequestForm[FirstError, int, FirstSuccess]),
+                ((FirstSuccess,), (FirstError,)),
+            ),
+            (
+                build_request(SameNameParameterRequestForm[FirstError]),
+                ((FirstSuccess,), (SharedError,)),
+            ),
         ],
         ids=[
             "two_layers",
@@ -180,6 +257,8 @@ class TestGetFormsStackedBases:
             "base_fixing_success_form",
             "base_adding_success_form",
             "non_generic_class_between_layers",
+            "parameters_in_other_order",
+            "layer_with_parameter_of_same_name_that_it_does_not_use",
         ],
     )
     def test_returns_forms_from_every_layer(self, request_class, expected):
@@ -207,22 +286,40 @@ class TestGetFormsStackedBases:
                 ),
                 ((FirstSuccess,), (SecondSharedError, SharedError)),
             ),
-            (
-                build_request(
-                    SharedErrorRequestForm[FirstSuccess | FirstSuccess, FirstError | FirstError]
-                ),
-                ((FirstSuccess,), (FirstError, SharedError)),
-            ),
         ],
         ids=[
             "request_lists_shared_form_first",
             "middle_layer_lists_shared_form_first",
             "middle_layer_lists_shared_form_before_its_own",
             "request_repeats_every_shared_form",
-            "repeats_within_request",
         ],
     )
     def test_returns_repeated_forms_once_in_first_place(self, request_class, expected):
+        assert get_forms(request_class) == expected
+
+    @pytest.mark.parametrize(
+        ("request_class", "expected"),
+        [
+            (
+                build_request(RequestForm[FirstSuccess | SubclassForm]),
+                ((FirstSuccess, SubclassForm), ()),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess | OtherForms.FirstSuccess]),
+                ((FirstSuccess, OtherForms.FirstSuccess), ()),
+            ),
+            (
+                build_request(RequestForm[GenericForm[FirstItem] | GenericForm[SecondItem]]),
+                ((GenericForm[FirstItem], GenericForm[SecondItem]), ()),
+            ),
+        ],
+        ids=[
+            "form_and_its_subclass",
+            "different_forms_with_same_name",
+            "generic_form_filled_two_ways",
+        ],
+    )
+    def test_returns_similar_forms_separately(self, request_class, expected):
         assert get_forms(request_class) == expected
 
 
@@ -259,6 +356,18 @@ class TestGetFormsDefaults:
             ),
             (build_request(BareMiddleRequestForm), ((FirstSuccess,), (SharedError,))),
             (build_request(UnrelatedParameterRequestForm[int]), ((FirstSuccess,), (SharedError,))),
+            (build_request(UnionDefaultRequestForm[FirstSuccess, Never]), ((FirstSuccess,), ())),
+            (
+                build_request(SharedDefaultsRequestForm),
+                ((FirstSuccess,), (FirstError, SecondError)),
+            ),
+            (
+                build_request(EarlierParameterInFormRequestForm[FirstItem]),
+                ((GenericForm[FirstItem],), ()),
+            ),
+            (build_request(BareFormDefaultRequestForm), ((DefaultedGenericForm[FirstItem],), ())),
+            (build_request(SelfLoopRequestForm[FirstSuccess]), ((FirstSuccess,), ())),
+            (build_request(MissingDefaultRequestForm[FirstSuccess]), ((FirstSuccess,), ())),
         ],
         ids=[
             "never_default",
@@ -271,6 +380,12 @@ class TestGetFormsDefaults:
             "no_return_default",
             "bare_middle_layer",
             "unrelated_parameter_in_map",
+            "never_instead_of_default",
+            "two_defaults_naming_same_parameter",
+            "generic_form_default_naming_earlier_parameter",
+            "bare_generic_form_default_with_parameter_of_same_name",
+            "looping_default_not_used",
+            "undefined_default_not_used",
         ],
     )
     def test_returns_forms_from_defaults(self, request_class, expected):
@@ -361,6 +476,36 @@ class TestGetFormsGenericForms:
                 ((OptionalFieldForm[Never],), ()),
             ),
             (build_request(RequestForm[GenericForm[FirstItem]]), ((GenericForm[FirstItem],), ())),
+            (
+                build_request(SameParameterTwiceRequestForm[FirstItem]),
+                ((TwoParameterForm[FirstItem, FirstItem],), ()),
+            ),
+            (
+                build_request(BothSlotsRequestForm[FirstItem]),
+                ((GenericForm[FirstItem],), (GenericErrorForm[FirstItem],)),
+            ),
+            (build_request(ListItemRequestForm[FirstItem]), ((GenericForm[list[FirstItem]],), ())),
+            (
+                build_request(FormItemRequestForm[FirstItem]),
+                ((GenericForm[OptionalFieldForm[FirstItem]],), ()),
+            ),
+            (
+                build_request(SelfContainingFormRequestForm[FirstItem]),
+                ((SelfContainingForm[FirstItem],), ()),
+            ),
+            (
+                build_request(GenericFormSubclassRequestForm[FirstItem]),
+                ((GenericFormSubclass[FirstItem],), ()),
+            ),
+            (build_request(RequestForm[FilledFormSubclass]), ((FilledFormSubclass,), ())),
+            (
+                build_request(EarlierDefaultFormRequestForm[FirstItem]),
+                ((EarlierDefaultForm[FirstItem, FirstItem],), ()),
+            ),
+            (
+                build_request(TwoParameterFormRequestForm[Never, SecondItem]),
+                ((TwoParameterForm[Never, SecondItem],), ()),
+            ),
         ],
         ids=[
             "one_item_shape",
@@ -378,9 +523,412 @@ class TestGetFormsGenericForms:
             "parameter_default",
             "never_where_form_can_use_it",
             "already_filled",
+            "same_parameter_twice",
+            "same_parameter_in_both_slots",
+            "parameter_inside_list",
+            "parameter_inside_other_generic_form",
+            "form_that_contains_itself",
+            "subclass_of_generic_form",
+            "subclass_of_filled_form",
+            "form_default_naming_earlier_parameter",
+            "never_for_first_of_two_parameters",
         ],
     )
     def test_returns_generic_forms_with_type_parameters_filled(self, request_class, expected):
+        assert get_forms(request_class) == expected
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "request_class",
+        [
+            build_request(GenericFormRequestForm[FirstItem]),
+            build_request(FormItemRequestForm[FirstItem]),
+            build_request(AliasInFormRequestForm[FirstItem]),
+            build_request(AliasDefaultItemRequestForm),
+            build_request(RequestForm[FormInsideItselfAlias]),
+        ],
+        ids=[
+            "form",
+            "form_inside_form",
+            "alias_inside_form",
+            "alias_default",
+            "alias_that_names_itself",
+        ],
+    )
+    def test_returns_generic_form_that_rejects_items_of_other_shapes(self, request_class):
+        form = get_forms(request_class)[0][0]
+        validate = methodcaller("model_validate", {"total_count": 1, "items": ["text"]})
+        with pytest.raises(ValidationError, match=r"items\.0"):
+            validate(form)
+
+
+class TestGetFormsNoneInGenericForms:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("request_class", "expected"),
+        [
+            (build_request(OptionalFieldFormRequestForm[None]), ((OptionalFieldForm[None],), ())),
+            (build_request(NoneUnionRequestForm[None]), ((OptionalFieldForm[None],), ())),
+            (build_request(NoneUnionRequestForm[Never]), ((OptionalFieldForm[None],), ())),
+            (
+                build_request(OptionalFieldFormRequestForm[NoneAlias[None]]),
+                ((OptionalFieldForm[None],), ()),
+            ),
+            (build_request(ListItemRequestForm[None]), ((GenericForm[list[None]],), ())),
+            (
+                build_request(NoneUnionRequestForm[FirstItem]),
+                ((OptionalFieldForm[FirstItem | None],), ()),
+            ),
+            (
+                build_request(NestedNoneUnionRequestForm[FirstItem]),
+                ((OptionalFieldForm[list[FirstItem | None]],), ()),
+            ),
+        ],
+        ids=[
+            "none_value",
+            "none_value_in_union_with_none",
+            "never_in_union_with_none",
+            "alias_adding_none_to_none",
+            "none_value_inside_list",
+            "item_in_union_with_none",
+            "item_in_nested_union_with_none",
+        ],
+    )
+    def test_returns_form_filled_with_none(self, request_class, expected):
+        assert get_forms(request_class) == expected
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("request_class", "expected"),
+        [
+            (
+                build_request(NestedNoneUnionRequestForm[None]),
+                ((OptionalFieldForm[list[NoneType]],), ()),
+            ),
+            (
+                build_request(NestedNoneUnionRequestForm[Never]),
+                ((OptionalFieldForm[list[NoneType]],), ()),
+            ),
+        ],
+        ids=[
+            "none_value",
+            "never",
+        ],
+    )
+    def test_returns_form_filled_with_none_type_where_none_is_nested(self, request_class, expected):
+        assert get_forms(request_class) == expected
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("request_class", "expected"),
+        [
+            (build_request(NoneRepeatRequestForm[None]), ((OptionalFieldForm[None],), ())),
+            (
+                build_request(NestedNoneRepeatRequestForm[None]),
+                ((OptionalFieldForm[list[NoneType]], OptionalFieldForm[list[None]]), ()),
+            ),
+        ],
+        ids=[
+            "not_nested",
+            "nested",
+        ],
+    )
+    def test_returns_form_listed_twice_once_unless_none_is_nested(self, request_class, expected):
+        assert get_forms(request_class) == expected
+
+
+class TestGetFormsAliases:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("request_class", "expected"),
+        [
+            (
+                build_request(RequestForm[PlainAlias, ErrorAlias]),
+                ((FirstSuccess, SecondSuccess), (FirstError, SecondError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, ErrorAlias | ThirdError]),
+                ((FirstSuccess,), (FirstError, SecondError, ThirdError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, ThirdError | ErrorAlias]),
+                ((FirstSuccess,), (ThirdError, FirstError, SecondError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, AliasOfAlias]),
+                ((FirstSuccess,), (ThirdError, FirstError, SecondError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, SameNameAliases.ErrorAlias]),
+                ((FirstSuccess,), (ThirdError, FirstError, SecondError, SharedError)),
+            ),
+            (
+                build_request(SharedErrorRequestForm[PlainAlias, ErrorAlias]),
+                ((FirstSuccess, SecondSuccess), (FirstError, SecondError, SharedError)),
+            ),
+            (
+                build_request(AliasDefaultRequestForm[FirstSuccess]),
+                ((FirstSuccess,), (FirstError, SecondError, SharedError)),
+            ),
+            (build_request(RequestForm[FirstSuccess, NeverAlias]), ((FirstSuccess,), ())),
+            (
+                build_request(RequestForm[FirstSuccess, NoReturnAlias | FirstError]),
+                ((FirstSuccess,), (FirstError,)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, ErrorAlias | AliasOfAlias]),
+                ((FirstSuccess,), (FirstError, SecondError, ThirdError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, OlderAlias]),
+                ((FirstSuccess,), (FirstError, SecondError)),
+            ),
+        ],
+        ids=[
+            "alias_in_each_slot",
+            "before_form_in_union",
+            "after_form_in_union",
+            "inside_other_alias",
+            "inside_other_alias_with_same_name",
+            "passed_to_request_base",
+            "parameter_default",
+            "alias_of_never",
+            "alias_of_no_return_in_union",
+            "repeats_across_aliases",
+            "older_alias_without_type",
+        ],
+    )
+    def test_returns_forms_in_place_of_type_alias(self, request_class, expected):
+        assert get_forms(request_class) == expected
+
+
+class TestGetFormsAliasParameters:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("request_class", "expected"),
+        [
+            (
+                build_request(RequestForm[FirstSuccess, OneParameterAlias[FirstError]]),
+                ((FirstSuccess,), (FirstError, SharedError)),
+            ),
+            (
+                build_request(
+                    RequestForm[FirstSuccess, OneParameterAlias[FirstError | SecondError]]
+                ),
+                ((FirstSuccess,), (FirstError, SecondError, SharedError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, OneParameterAlias[ErrorAlias]]),
+                ((FirstSuccess,), (FirstError, SecondError, SharedError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, OneParameterAlias[Never]]),
+                ((FirstSuccess,), (SharedError,)),
+            ),
+            (
+                build_request(
+                    RequestForm[FirstSuccess, TwoParameterAlias[FirstError, SecondError]]
+                ),
+                ((FirstSuccess,), (FirstError, SecondError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, SwappedAlias[FirstError, SecondError]]),
+                ((FirstSuccess,), (SecondError, FirstError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, OuterAlias[FirstError]]),
+                ((FirstSuccess,), (FirstError, SharedError, ThirdError)),
+            ),
+            (
+                build_request(
+                    RequestForm[
+                        FirstSuccess, OneParameterAlias[FirstError] | OneParameterAlias[SecondError]
+                    ]
+                ),
+                ((FirstSuccess,), (FirstError, SharedError, SecondError)),
+            ),
+            (
+                build_request(
+                    RequestForm[FirstSuccess, OneParameterAlias[OneParameterAlias[FirstError]]]
+                ),
+                ((FirstSuccess,), (FirstError, SharedError)),
+            ),
+            (
+                build_request(AliasRequestForm[FirstSuccess, FirstError]),
+                ((FirstSuccess,), (FirstError, SharedError)),
+            ),
+            (
+                build_request(TwoAliasLayersRequestForm[FirstSuccess, ErrorAlias]),
+                ((FirstSuccess,), (FirstError, SecondError, SecondSharedError, SharedError)),
+            ),
+        ],
+        ids=[
+            "one_value",
+            "union_value",
+            "alias_value",
+            "never_value",
+            "two_values",
+            "parameters_swapped_by_outer_alias",
+            "parameter_passed_to_inner_alias",
+            "same_alias_used_twice",
+            "same_alias_inside_itself",
+            "parameter_of_request_base",
+            "alias_in_every_layer",
+        ],
+    )
+    def test_returns_forms_from_type_alias_with_parameters_filled(self, request_class, expected):
+        assert get_forms(request_class) == expected
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("request_class", "expected"),
+        [
+            (
+                build_request(RequestForm[FirstSuccess, DefaultedAlias[FirstError]]),
+                ((FirstSuccess,), (FirstError, SecondError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, DefaultedAlias[FirstError, ThirdError]]),
+                ((FirstSuccess,), (FirstError, ThirdError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, DefaultedAlias[FirstError, Never]]),
+                ((FirstSuccess,), (FirstError,)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, EarlierDefaultAlias[FirstError]]),
+                ((FirstSuccess,), (FirstError, SharedError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, AllDefaultsAlias]),
+                ((FirstSuccess,), (FirstError, SharedError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, AllDefaultsAlias[()]]),
+                ((FirstSuccess,), (FirstError, SharedError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, DefaultLoopAlias[SecondError]]),
+                ((FirstSuccess,), (SecondError, FirstError)),
+            ),
+        ],
+        ids=[
+            "default",
+            "default_replaced",
+            "never_instead_of_default",
+            "default_naming_earlier_parameter",
+            "without_brackets",
+            "empty_brackets",
+            "looping_default_not_used",
+        ],
+    )
+    def test_returns_forms_from_type_alias_with_defaults(self, request_class, expected):
+        assert get_forms(request_class) == expected
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "error",
+        [UnusedParameterAlias, UnusedParameterAlias[SecondError]],
+        ids=["left_out", "filled"],
+    )
+    def test_returns_forms_from_type_alias_that_does_not_use_its_parameter(self, error):
+        request_class = build_request(RequestForm[FirstSuccess, error])
+        assert get_forms(request_class) == ((FirstSuccess,), (FirstError,))
+
+
+class TestGetFormsAliasesWithGenericForms:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("request_class", "expected"),
+        [
+            (
+                build_request(RequestForm[GenericFormAlias[FirstItem]]),
+                ((GenericForm[FirstItem], SecondSuccess), ()),
+            ),
+            (
+                build_request(RequestForm[DefaultedGenericFormAlias]),
+                ((DefaultedGenericForm[FirstItem],), ()),
+            ),
+            (
+                build_request(GenericFormRequestForm[ItemsAlias]),
+                ((GenericForm[FirstItem | SecondItem],), (SharedError,)),
+            ),
+            (
+                build_request(TwoParameterFormRequestForm[NeverAlias, SecondItem]),
+                ((TwoParameterForm[Never, SecondItem],), ()),
+            ),
+            (
+                build_request(AliasDefaultItemRequestForm),
+                ((GenericForm[FirstItem | SecondItem],), ()),
+            ),
+            (
+                build_request(AliasInFormInAliasRequestForm[FirstItem]),
+                ((GenericForm[FirstItem | SecondItem], SecondSuccess), ()),
+            ),
+            (
+                build_request(RepeatThroughAliasRequestForm[FirstItem]),
+                ((GenericForm[FirstItem], SecondSuccess), ()),
+            ),
+            (
+                build_request(EveryFeatureLayerRequestForm),
+                (
+                    (GenericForm[FirstItem | SecondItem], SecondSuccess),
+                    (ThirdError, SharedError, GenericErrorForm[FirstItem | SecondItem]),
+                ),
+            ),
+            (
+                build_request(EveryFeatureLayerRequestForm[SecondItem, SharedError]),
+                (
+                    (GenericForm[SecondItem], SecondSuccess),
+                    (SharedError, ThirdError, GenericErrorForm[SecondItem]),
+                ),
+            ),
+        ],
+        ids=[
+            "form_inside_alias",
+            "alias_of_form_with_default",
+            "alias_as_item",
+            "never_alias_for_first_of_two_parameters",
+            "alias_as_item_default",
+            "alias_inside_form_inside_alias",
+            "repeat_through_alias",
+            "every_feature_with_defaults",
+            "every_feature_filled",
+        ],
+    )
+    def test_returns_generic_forms_filled_through_type_aliases(self, request_class, expected):
+        assert get_forms(request_class) == expected
+
+    @pytest.mark.parametrize(
+        ("request_class", "expected"),
+        [
+            (build_request(RequestForm[GenericForm[ItemsAlias]]), ((GenericForm[ItemsAlias],), ())),
+            (
+                build_request(AliasInFormRequestForm[FirstItem]),
+                ((GenericForm[ItemAlias[FirstItem]],), ()),
+            ),
+            (
+                build_request(AliasInFormInAliasValueRequestForm[FirstItem]),
+                ((GenericForm[ItemAlias[FirstItem]], SecondSuccess), ()),
+            ),
+            (
+                build_request(RequestForm[GenericForm[RecursiveItemAlias]]),
+                ((GenericForm[RecursiveItemAlias],), ()),
+            ),
+            (
+                build_request(GenericFormRequestForm[RecursiveItemAlias]),
+                ((GenericForm[FirstItem | list[RecursiveItemAlias]],), (SharedError,)),
+            ),
+        ],
+        ids=[
+            "alias_written_in_brackets",
+            "alias_filled_from_request_base",
+            "inside_value_of_other_alias",
+            "recursive_alias_written_in_brackets",
+            "recursive_alias_as_item",
+        ],
+    )
+    def test_returns_generic_forms_holding_type_aliases(self, request_class, expected):
         assert get_forms(request_class) == expected
 
 
@@ -390,35 +938,59 @@ class TestGetFormsPassThrough:
         [
             (build_request(RequestForm[list[FirstSuccess]]), ((list[FirstSuccess],), ())),
             (
-                build_request(RequestForm[Annotated[FirstSuccess, 1]]),
-                ((Annotated[FirstSuccess, 1],), ()),
-            ),
-            (
                 build_request(RequestForm[Annotated[FirstSuccess, {"x": 1}]]),
                 ((Annotated[FirstSuccess, {"x": 1}],), ()),
             ),
             (build_request(RequestForm[Literal["a"]]), ((Literal["a"],), ())),
-            (build_request(RequestForm[FirstSuccess | None]), ((FirstSuccess, type(None)), ())),
+            (build_request(RequestForm[FirstSuccess | None]), ((FirstSuccess, NoneType), ())),
             (build_request(RequestForm[BaseModel]), ((BaseModel,), ())),
             (build_request(RequestForm["FirstSuccess"]), (("FirstSuccess",), ())),
+            (build_request(RequestForm[None]), ((None,), ())),
             (
-                build_request(RequestForm[FirstSuccess, list[FirstError]]),
-                ((FirstSuccess,), (list[FirstError],)),
+                build_request(ListOfParameterRequestForm[FirstSuccess]),
+                ((list[LIST_PARAMETER],), ()),
+            ),
+            (
+                build_request(
+                    SharedErrorRequestForm[FirstSuccess, Annotated[FirstError, {"x": 1}]]
+                ),
+                ((FirstSuccess,), (Annotated[FirstError, {"x": 1}], SharedError)),
+            ),
+            (
+                build_request(
+                    RequestForm[FirstSuccess, OneParameterAlias[Annotated[FirstError, {"x": 1}]]]
+                ),
+                ((FirstSuccess,), (Annotated[FirstError, {"x": 1}], SharedError)),
             ),
         ],
         ids=[
             "list",
-            "annotated",
             "unhashable_annotated",
             "literal",
             "none_in_union",
             "base_model_itself",
             "string",
-            "list_in_error_slot",
+            "none",
+            "list_of_type_parameter",
+            "unhashable_through_request_base",
+            "unhashable_through_alias",
         ],
     )
     def test_returns_values_that_are_not_forms_unchanged(self, request_class, expected):
         assert get_forms(request_class) == expected
+
+    @pytest.mark.parametrize(
+        "forms",
+        [(FirstError, SecondError), [FirstError, SecondError]],
+        ids=["tuple", "list"],
+    )
+    def test_returns_collection_of_forms_as_one_value(self, forms):
+        request_class = build_request(RequestForm[FirstSuccess, forms])
+        assert get_forms(request_class) == ((FirstSuccess,), (forms,))
+
+    def test_returns_equal_values_that_are_not_forms_once(self):
+        request_class = build_request(ListRepeatRequestForm[list[FirstError]])
+        assert get_forms(request_class) == ((FirstSuccess,), (list[FirstError],))
 
 
 class TestGetFormsErrors:
@@ -428,8 +1000,32 @@ class TestGetFormsErrors:
         [
             (build_request(SharedErrorRequestForm), "S"),
             (build_request(RequestForm[GenericForm]), "T"),
+            (build_request(RequestForm[GenericForm[TwoParameterForm]]), "A"),
+            (build_request(UnfilledDefaultRequestForm), "A"),
+            (build_request(EarlierParameterInFormRequestForm), "T"),
+            (build_request(RequestForm[FirstSuccess, OneParameterAlias]), "A"),
+            (build_request(RequestForm[FirstSuccess, TwoParameterAlias[FirstError]]), "B"),
+            (
+                build_request(
+                    RequestForm[FirstSuccess, OneParameterAlias[TwoParameterAlias[FirstError]]]
+                ),
+                "B",
+            ),
+            (build_request(RequestForm[BareGenericFormAlias]), "T"),
+            (build_request(UndeclaredParameterRequestForm[SecondError]), "E"),
         ],
-        ids=["bare_base", "bare_generic_form"],
+        ids=[
+            "bare_base",
+            "bare_generic_form",
+            "bare_generic_form_inside_generic_form",
+            "default_naming_unfilled_parameter",
+            "generic_form_default_naming_unfilled_parameter",
+            "bare_alias",
+            "second_value_of_alias_left_out",
+            "inside_value_of_alias",
+            "alias_of_bare_generic_form",
+            "alias_using_parameter_it_does_not_declare",
+        ],
     )
     def test_raises_unfilled_error_naming_type_parameter(self, request_class, name):
         with pytest.raises(TypeError, match=f"Type parameter {name} is left unfilled"):
@@ -444,22 +1040,115 @@ class TestGetFormsErrors:
             build_request(ThreeStepLoopRequestForm),
             build_request(UnionLoopRequestForm),
             build_request(GenericFormLoopRequestForm),
+            build_request(LoopThroughAliasRequestForm),
         ],
-        ids=["self", "two_steps", "three_steps", "through_union", "through_generic_form"],
+        ids=[
+            "self",
+            "two_steps",
+            "three_steps",
+            "through_union",
+            "through_generic_form",
+            "through_alias",
+        ],
     )
     def test_raises_loop_error_for_default_loop(self, request_class):
-        with pytest.raises(TypeError, match="leads back to itself"):
+        with pytest.raises(TypeError, match="default of type parameter . leads back to itself"):
             get_forms(request_class)
 
-    def test_raises_name_error_from_reading_default(self):
-        with pytest.raises(NameError, match="TypeCheckingOnlyForm"):
-            get_forms(build_request(MissingDefaultRequestForm))
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("request_class", "name"),
+        [
+            (build_request(RequestForm[FirstSuccess, SelfLoopAlias]), "SelfLoopAlias"),
+            (build_request(RequestForm[FirstSuccess, TwoStepLoopAlias]), "TwoStepLoopAlias"),
+            (
+                build_request(RequestForm[FirstSuccess, GrowingLoopAlias[ThirdError]]),
+                "GrowingLoopAlias",
+            ),
+            (build_request(RequestForm[FirstSuccess, DefaultLoopAlias]), "DefaultLoopAlias"),
+            (
+                build_request(RequestForm[FirstSuccess, OneParameterAlias[SelfLoopAlias]]),
+                "SelfLoopAlias",
+            ),
+            (build_request(AliasLoopDefaultRequestForm), "SelfLoopAlias"),
+            (
+                build_request(RequestForm[FirstSuccess, TooManyValuesLoopAlias[SecondError]]),
+                "TooManyValuesLoopAlias",
+            ),
+        ],
+        ids=[
+            "self",
+            "two_steps",
+            "values_that_change_each_time",
+            "through_own_default",
+            "inside_value_of_alias",
+            "through_default_of_request_base",
+            "loop_that_also_has_too_many_values",
+        ],
+    )
+    def test_raises_loop_error_naming_type_alias(self, request_class, name):
+        with pytest.raises(TypeError, match=f"type alias {name} leads back to itself"):
+            get_forms(request_class)
 
     @pytest.mark.doc_example
-    def test_raises_pydantic_error_where_never_does_not_fit(self):
-        with pytest.raises(PydanticSchemaGenerationError):
-            get_forms(build_request(GenericFormRequestForm[Never]))
+    @pytest.mark.parametrize(
+        ("error", "message"),
+        [
+            (
+                OneParameterAlias[FirstError, SecondError],
+                "OneParameterAlias was given 2 values in square brackets, but takes at most 1",
+            ),
+            (
+                TwoParameterAlias[FirstError, SecondError, ThirdError],
+                "TwoParameterAlias was given 3 values in square brackets, but takes at most 2",
+            ),
+            (
+                OneParameterAlias[TwoParameterAlias[FirstError], SecondError],
+                "OneParameterAlias was given 2 values",
+            ),
+        ],
+        ids=["one_parameter", "two_parameters", "value_that_is_also_unfilled"],
+    )
+    def test_raises_too_many_values_error_naming_type_alias(self, error, message):
+        request_class = build_request(RequestForm[FirstSuccess, error])
+        with pytest.raises(TypeError, match=message):
+            get_forms(request_class)
 
+    @pytest.mark.parametrize(
+        ("request_class", "message"),
+        [
+            (build_request(UnfilledThenLoopRequestForm), "Type parameter S is left unfilled"),
+            (build_request(LoopThenUnfilledRequestForm), "type parameter S leads back to itself"),
+        ],
+        ids=["unfilled_then_loop", "loop_then_unfilled"],
+    )
+    def test_raises_error_of_success_slot_when_both_slots_are_wrong(self, request_class, message):
+        with pytest.raises(TypeError, match=message):
+            get_forms(request_class)
+
+    @pytest.mark.parametrize(
+        "request_class",
+        [build_request(MissingDefaultRequestForm), build_request(RequestForm[MissingAlias])],
+        ids=["default", "alias"],
+    )
+    def test_propagates_name_error_for_class_that_is_not_defined(self, request_class):
+        with pytest.raises(NameError, match="TypeCheckingOnlyForm"):
+            get_forms(request_class)
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "request_class",
+        [
+            build_request(GenericFormRequestForm[Never]),
+            build_request(RequestForm[GenericFormAlias[Never]]),
+        ],
+        ids=["request_base", "alias"],
+    )
+    def test_propagates_pydantic_error_where_never_does_not_fit(self, request_class):
+        with pytest.raises(PydanticSchemaGenerationError):
+            get_forms(request_class)
+
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("request_class", "name"),
         [(build_request(RequestForm), "Request"), (RequestForm, "RequestForm")],
