@@ -36,6 +36,7 @@ from tests.helpers import (
     build_request,
 )
 from tests.unit.call_contract.forms.helpers import (
+    ALIAS_DEFAULT,
     FIRST_DEFAULT,
     NEVER_DEFAULT,
     NONE_DEFAULT,
@@ -472,6 +473,10 @@ class TestParseArg:
         )
 
     @pytest.fixture
+    def parse_alias(self, mocker):
+        return mocker.patch("call_contract.forms.read._parse_alias", return_value=(FirstSuccess,))
+
+    @pytest.fixture
     def recursion(self, mocker):
         return mocker.patch("call_contract.forms.read._parse_arg", wraps=_parse_arg)
 
@@ -578,6 +583,11 @@ class TestParseArg:
     def test_returns_none_as_one_item_for_none_default(self):
         assert _parse_arg(NONE_DEFAULT, {}) == (None,)
 
+    @pytest.mark.doc_example
+    def test_calls_parse_alias_on_type_alias_default(self, parse_alias):
+        _parse_arg(ALIAS_DEFAULT, {})
+        parse_alias.assert_called_once_with(PlainAlias, {}, frozenset({ALIAS_DEFAULT}))
+
     def test_propagates_name_error_when_default_is_not_defined(self, mocker):
         type_parameter = mocker.Mock(spec=TypeVar)
         type_parameter.has_default.return_value = True
@@ -600,19 +610,55 @@ class TestParseArg:
         with pytest.raises(TypeError, match="Type parameter T is left unfilled"):
             _parse_arg(object(), {})
 
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "entry",
+        [PlainAlias, OneParameterAlias[T], OneParameterAlias[GenericForm[T]]],
+        ids=["plain", "filled", "filled_with_generic_form"],
+    )
+    def test_calls_parse_alias_on_type_alias_with_map_and_already_seen(self, parse_alias, entry):
+        param_map = {T: (FirstSuccess,)}
+        already_seen = frozenset({U})
+        _parse_arg(entry, param_map, already_seen)
+        parse_alias.assert_called_once_with(entry, param_map, already_seen)
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "forms",
+        [(), (FirstSuccess,), (FirstSuccess, SecondSuccess)],
+        ids=["no_forms", "one_form", "several_forms"],
+    )
+    def test_returns_every_form_from_parse_alias(self, parse_alias, forms):
+        parse_alias.return_value = forms
+        assert _parse_arg(PlainAlias, {}) == forms
+
+    def test_propagates_error_from_parse_alias(self, parse_alias):
+        parse_alias.side_effect = TypeError("leads back to itself")
+        with pytest.raises(TypeError, match="leads back to itself"):
+            _parse_arg(PlainAlias, {})
+
     @pytest.mark.parametrize(
         "entry",
         [
             FirstSuccess,
             GenericForm[T],
+            GenericForm[OneParameterAlias[T]],
             list[FirstSuccess],
             Annotated[FirstSuccess, {"x": 1}],
             "FirstSuccess",
             None,
         ],
-        ids=["form", "generic_form", "list", "unhashable", "string", "none"],
+        ids=[
+            "form",
+            "generic_form",
+            "generic_form_filled_with_type_alias",
+            "list",
+            "unhashable",
+            "string",
+            "none",
+        ],
     )
-    def test_calls_fill_generic_form_on_non_type_parameter_with_map_and_already_seen(
+    def test_calls_fill_generic_form_on_other_entries_with_map_and_already_seen(
         self, fill_generic_form, entry
     ):
         param_map = {T: (FirstSuccess,)}
@@ -633,12 +679,15 @@ class TestParseArg:
             _parse_arg(GenericForm[T], {})
 
     @pytest.mark.doc_example
-    def test_returns_forms_in_order_of_entries(self, unpack_union):
-        unpack_union.side_effect = [(SecondSuccess, T, D, SecondError), (FirstSuccess,)]
+    def test_returns_forms_in_order_of_entries(self, unpack_union, parse_alias):
+        unpack_union.side_effect = [(SecondSuccess, T, PlainAlias, D, SecondError), (FirstSuccess,)]
+        parse_alias.return_value = (SharedError, SecondSharedError)
         assert _parse_arg(object(), {T: (FirstError, ThirdError)}) == (
             SecondSuccess,
             FirstError,
             ThirdError,
+            SharedError,
+            SecondSharedError,
             FirstSuccess,
             SecondError,
         )
