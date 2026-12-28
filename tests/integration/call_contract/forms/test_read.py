@@ -191,6 +191,12 @@ class TestGetFormsPlainRequests:
     def test_returns_forms_from_each_slot(self, request_class, expected):
         assert get_forms(request_class) == expected
 
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize("success", [Never, NoReturn], ids=["never", "no_return"])
+    def test_returns_no_success_forms_for_never(self, success):
+        request_class = build_request(RequestForm[success])
+        assert get_forms(request_class) == ((), ())
+
 
 class TestGetFormsStackedBases:
     @pytest.mark.doc_example
@@ -946,6 +952,7 @@ class TestGetFormsPassThrough:
             (build_request(RequestForm[BaseModel]), ((BaseModel,), ())),
             (build_request(RequestForm["FirstSuccess"]), (("FirstSuccess",), ())),
             (build_request(RequestForm[None]), ((None,), ())),
+            (build_request(RequestForm[FirstSuccess, None]), ((FirstSuccess,), (None,))),
             (
                 build_request(ListOfParameterRequestForm[FirstSuccess]),
                 ((list[LIST_PARAMETER],), ()),
@@ -970,7 +977,8 @@ class TestGetFormsPassThrough:
             "none_in_union",
             "base_model_itself",
             "string",
-            "none",
+            "none_in_success_slot",
+            "none_in_error_slot",
             "list_of_type_parameter",
             "unhashable_through_request_base",
             "unhashable_through_alias",
