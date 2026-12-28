@@ -48,7 +48,9 @@ from tests.unit.call_contract.forms.helpers import (
     TWO_STEP_CHAIN_END,
     TWO_STEP_LOOP,
     D,
+    OneParameterAlias,
     OtherForms,
+    PlainAlias,
     ReorderedParametersRequestForm,
     SelfContainingForm,
     T,
@@ -97,9 +99,10 @@ class TestGetForms:
         [
             (FirstSuccess, FirstError),
             (FirstSuccess | SecondSuccess, FirstError | SecondError),
+            (PlainAlias, OneParameterAlias[FirstError]),
             (None, list[FirstError]),
         ],
-        ids=["one_form_each", "several_forms_each", "values_that_are_not_forms"],
+        ids=["one_form_each", "several_forms_each", "type_aliases", "values_that_are_not_forms"],
     )
     def test_calls_parse_arg_on_each_slot_in_order_with_empty_map(
         self, parse_arg, remove_repeats, success, error
@@ -256,6 +259,7 @@ class TestFillGenericForm:
             Any,
             FirstSuccess,
             GenericForm[FirstItem],
+            GenericForm[PlainAlias],
             BaseModel,
         ],
         ids=[
@@ -272,6 +276,7 @@ class TestFillGenericForm:
             "any",
             "form",
             "filled_generic_form",
+            "generic_form_filled_with_type_alias",
             "base_model",
         ],
     )
@@ -367,6 +372,11 @@ class TestFillGenericForm:
                 GenericForm[OptionalFieldForm[FirstItem]],
             ),
             (GenericForm[T | SecondItem], [(FirstItem,)], GenericForm[FirstItem | SecondItem]),
+            (
+                GenericForm[OneParameterAlias[T]],
+                [(FirstItem,)],
+                GenericForm[OneParameterAlias[FirstItem]],
+            ),
             (NestedGenericForm[T], [(FirstItem,)], NestedGenericForm[FirstItem]),
             (SelfContainingForm[T], [(FirstItem,)], SelfContainingForm[FirstItem]),
             (GenericModel[T], [(int,)], GenericModel[int]),
@@ -393,6 +403,7 @@ class TestFillGenericForm:
             "type_parameter_inside_list",
             "type_parameter_inside_generic_form",
             "type_parameter_inside_union",
+            "type_parameter_inside_type_alias",
             "nested",
             "form_that_contains_itself",
             "pydantic_model_that_is_not_a_form",
@@ -715,6 +726,7 @@ class TestUnpackUnion:
             (FirstError | Never | NoReturn | SecondError, (FirstError, SecondError)),
             (Never | NoReturn, ()),
             (T | FirstError, (T, FirstError)),
+            (FirstError | PlainAlias | SecondError, (FirstError, PlainAlias, SecondError)),
             (FirstSuccess | None, (FirstSuccess, NoneType)),
             (
                 list[FirstSuccess | SecondSuccess] | FirstError,
@@ -735,6 +747,7 @@ class TestUnpackUnion:
             "with_never_and_no_return_between_forms",
             "never_and_no_return_only",
             "with_type_parameter",
+            "with_type_alias",
             "with_none",
             "with_list_of_union",
             "with_unhashable",
@@ -748,6 +761,8 @@ class TestUnpackUnion:
         [
             FirstSuccess,
             T,
+            PlainAlias,
+            OneParameterAlias[FirstError],
             list[FirstSuccess],
             list[FirstSuccess | SecondSuccess],
             Annotated[FirstSuccess, 1],
@@ -761,6 +776,8 @@ class TestUnpackUnion:
         ids=[
             "form",
             "type_parameter",
+            "type_alias",
+            "filled_type_alias",
             "list",
             "list_of_union",
             "annotated",

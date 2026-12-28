@@ -3,7 +3,10 @@ from typing import Never
 from pydantic import BaseModel
 
 from call_contract.forms import ErrorForm, RequestForm, SuccessForm
-from tests.helpers import FirstError, FirstSuccess
+from tests.helpers import FirstError, FirstSuccess, SecondSuccess, SharedError
+
+type PlainAlias = FirstSuccess | SecondSuccess
+type OneParameterAlias[A] = A | SharedError
 
 
 class TypeParameters[
