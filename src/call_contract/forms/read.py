@@ -4,6 +4,7 @@ from typing import Any, Never, NoReturn, TypeAliasType, TypeVar, Union, cast, ge
 
 from pydantic import BaseModel
 
+from ..exceptions import ContractError
 from .models import RequestForm
 
 
@@ -20,9 +21,9 @@ def get_forms(
     alias is replaced by the forms it stands for, Never and NoReturn are dropped and a repeated
     form keeps its first place. The forms are not checked here.
 
-    Raises TypeError if a type parameter with no default is left unfilled, if a default or type
-    alias leads back to itself, if a type alias is given too many values, or if RequestForm[...]
-    is never reached, as with a bare RequestForm.
+    Raises ContractError if a type parameter with no default is left unfilled, if a default or
+    type alias leads back to itself, if a type alias is given too many values, or if
+    RequestForm[...] is never reached, as with a bare RequestForm.
     """
     param_map: dict[TypeVar, tuple[object, ...]] = {}
 
@@ -54,8 +55,7 @@ def get_forms(
         )
 
     # No RequestForm[...] was found in the MRO and so the forms were never filled in.
-    # TODO: raise ContractError once it exists.
-    raise TypeError(
+    raise ContractError(
         f"{request_class.__name__} must subclass RequestForm[...] with its forms filled in"
     )
 
@@ -141,17 +141,16 @@ def _parse_alias(
     filled in from a new map that holds just those. One left out of the brackets takes its
     default.
 
-    Raises TypeError if the alias is given more values than it has type parameters, or if it is
-    in already_seen, which means it leads back to itself.
+    Raises ContractError if the alias is given more values than it has type parameters, or if
+    it is in already_seen, which means it leads back to itself.
     """
     # Cast is used here to quieten type checkers. Using get_origin where _parse_alias is
     # called ensures that if entry is not a TypeAliasType then its origin is.
     alias = cast(TypeAliasType, get_origin(entry) or entry)
 
     # Raise an error if the alias leads to recursion.
-    # TODO: Change to ContractError once it exists.
     if alias in already_seen:
-        raise TypeError(
+        raise ContractError(
             f"The type alias {alias.__name__} leads back to itself, so its forms can never be "
             "worked out. Change it so that it ends in forms."
         )
@@ -163,9 +162,8 @@ def _parse_alias(
 
     # Python allows more values than type parameters, and the extra ones would be lost without
     # an error.
-    # TODO: Change to ContractError once it exists.
     if len(get_args(entry)) > len(type_params):
-        raise TypeError(
+        raise ContractError(
             f"The type alias {alias.__name__} was given {len(get_args(entry))} values in square "
             f"brackets, but takes at most {len(type_params)}."
         )
@@ -184,12 +182,12 @@ def _parse_arg(
     """Return the forms in one slot of a request base, with its type parameters filled in.
 
     A type parameter takes the forms param_map holds for it, or else its default, which is
-    filled in the same way. A type parameter with neither raises TypeError. A type alias is
-    passed to _parse_alias, which gives the forms it stands for. Any other entry is passed to
-    _fill_generic_form, which fills the type parameters inside generic forms.
+    filled in the same way. A type parameter with neither raises ContractError. A type alias
+    is passed to _parse_alias, which gives the forms it stands for. Any other entry is passed
+    to _fill_generic_form, which fills the type parameters inside generic forms.
 
     already_seen holds the type aliases and the type parameter defaults being followed on this
-    path, so one that leads back to itself raises TypeError instead of looping forever.
+    path, so one that leads back to itself raises ContractError instead of looping forever.
     """
     parsed_arg: tuple[object, ...] = ()
 
@@ -201,8 +199,7 @@ def _parse_arg(
             elif entry.has_default():
                 if entry in already_seen:
                     # If a default is seen twice then the code loops and so is recursive.
-                    # TODO: Change to ContractError once it exists.
-                    raise TypeError(
+                    raise ContractError(
                         f"The default of type parameter {entry.__name__} leads back to itself, "
                         "so it can never be filled. Fill it in with square brackets, or give it "
                         "a default that ends in a form."
@@ -212,8 +209,7 @@ def _parse_arg(
                 parsed_arg += _parse_arg(entry.__default__, param_map, already_seen | {entry})
             else:
                 # Nothing filled this type parameter and it has no default.
-                # TODO: Change to ContractError once it exists.
-                raise TypeError(
+                raise ContractError(
                     f"Type parameter {entry.__name__} is left unfilled and has no default. Fill "
                     "it in with square brackets where its class is used, or give it a default."
                 )
