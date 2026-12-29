@@ -30,6 +30,12 @@ from tests.helpers import (
 if TYPE_CHECKING:
     from tests.helpers import FirstSuccess as TypeCheckingOnlyForm
 
+
+################################
+### HELPERS FOR test_read.py ###
+################################
+
+
 type DefaultedAlias[A, B = SecondError] = A | B
 type DefaultLoopAlias[A = DefaultLoopAlias] = A | FirstError
 type ErrorAlias = FirstError | SecondError
