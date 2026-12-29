@@ -78,6 +78,7 @@ A contract is a subclass of `Contract`. Everything about the call sits inside it
 from typing import Annotated, Literal
 from call_contract import Contract, ErrorForm, Path, RequestForm, SuccessForm
 
+
 class GetRepo(Contract):
     method = "GET"
     url = "https://api.github.com/repos/{owner}/{repo}"
@@ -90,12 +91,12 @@ class GetRepo(Contract):
         message: Literal["Not Found"]
 
     class Request(RequestForm[Ok, RepoNotFound | GitHubError]):
-        owner: Annotated[str, Path()]                 # fills {owner} in the url
-        repo: Annotated[str, Path()]                  # fills {repo}
+        owner: Annotated[str, Path()]  # fills {owner} in the url
+        repo: Annotated[str, Path()]  # fills {repo}
 ```
 
 ```python
-repo = client.call(GetRepo.Request(owner="octocat", repo="Hello-World"))    # typed as GetRepo.Ok
+repo = client.call(GetRepo.Request(owner="octocat", repo="Hello-World"))  # typed as GetRepo.Ok
 ```
 
 - **`Request` describes what you send and names the possible results.** Its fields are the request body, unless marked to go in the URL or headers (§5). Its base, `RequestForm[success forms, error forms]`, comes from the library and lists the forms the response can match. The error forms can be left out, `RequestForm[Ok]`, for a call that relies on the default error forms alone ([decision 4](decisions_log.md)). The type checker reads that list to know what a call returns (§11). When a response comes back, the client checks it against each form in that list in turn, in the order of §7, until one fits. That is how it decides whether the response is a success or one of the errors. The forms must be defined before `Request`, either above it in the contract or outside the contract. Each is written as the class itself, not as its name in quotes: `RequestForm["Ok"]` raises `ContractError` (§10.1). Type checkers read the name as the class, but when the contract runs it is only a string, and the form can always be defined above instead ([decision 62](decisions_log.md)).
@@ -133,12 +134,16 @@ class GitHubError(ErrorForm):
 class GitHubOAuthContract(Contract, base=True):
     encoding = "form"
 
-class RequestDeviceCode(GitHubOAuthContract):    # sends a form body, inherited from GitHubOAuthContract
+
+class RequestDeviceCode(
+    GitHubOAuthContract
+):  # sends a form body, inherited from GitHubOAuthContract
     method = "POST"
     url = "https://github.com/login/device/code"
-    ...                                          # the forms and Request
+    ...  # the forms and Request
 
-class PollToken(GitHubOAuthContract):            # sends a form body too
+
+class PollToken(GitHubOAuthContract):  # sends a form body too
     method = "POST"
     url = "https://github.com/login/oauth/access_token"
     ...
@@ -166,6 +171,7 @@ class GetRepo(Contract):
     url = "/repos/{owner}/{repo}"
     ...
 
+
 github = httpx2.Client(base_url="https://api.github.com")
 # sends to https://api.github.com/repos/octocat/Hello-World
 
@@ -180,8 +186,10 @@ enterprise = httpx2.Client(base_url="https://github.example.com/api/v3")
 ```python
 from typing import Never
 
+
 class GitHubRequestForm[S: SuccessForm, E: ErrorForm = Never](RequestForm[S, E | GitHubError]):
     pass
+
 
 class GetRepo(Contract):
     method = "GET"
@@ -194,7 +202,9 @@ class GetRepo(Contract):
     class RepoNotFound(ErrorForm):
         message: Literal["Not Found"]
 
-    class Request(GitHubRequestForm[Ok, RepoNotFound]):    # the same as RequestForm[Ok, RepoNotFound | GitHubError]
+    class Request(
+        GitHubRequestForm[Ok, RepoNotFound]
+    ):  # the same as RequestForm[Ok, RepoNotFound | GitHubError]
         owner: Annotated[str, Path()]
         repo: Annotated[str, Path()]
 ```
@@ -207,10 +217,15 @@ class GetRepo(Contract):
 - **A base can be built on another base.** Each layer adds its own shared forms, and the library fills in the parameters of every layer in turn. Here, a base for calls on a repository's issues adds `IssuesDisabled`, for the 410 Gone that GitHub returns when a repository has issues turned off. The request is `CreateIssue`'s, whose forms `Created` and `ValidationFailed` are shown below. pyright, mypy and ty follow every layer too (checked on pyright 1.1.414, mypy 2.5.0 and ty 1.4.0):
 
   ```python
-  class IssuesRequestForm[S: SuccessForm, E: ErrorForm = Never](GitHubRequestForm[S, E | IssuesDisabled]):
+  class IssuesRequestForm[S: SuccessForm, E: ErrorForm = Never](
+      GitHubRequestForm[S, E | IssuesDisabled]
+  ):
       pass
 
-  class Request(IssuesRequestForm[Created, ValidationFailed]):    # the same as RequestForm[Created, ValidationFailed | IssuesDisabled | GitHubError]
+
+  class Request(
+      IssuesRequestForm[Created, ValidationFailed]
+  ):  # the same as RequestForm[Created, ValidationFailed | IssuesDisabled | GitHubError]
       ...
   ```
 
@@ -222,14 +237,19 @@ class GetRepo(Contract):
       number: int
       title: str
 
+
   class SearchResults[T](SuccessForm):
       total_count: int
       items: list[T]
 
+
   class SearchRequestForm[T](RequestForm[SearchResults[T], GitHubError]):
       pass
 
-  class Request(SearchRequestForm[Issue]):    # the same as RequestForm[SearchResults[Issue], GitHubError]
+
+  class Request(
+      SearchRequestForm[Issue]
+  ):  # the same as RequestForm[SearchResults[Issue], GitHubError]
       q: Annotated[str, Query()]
   ```
 
@@ -260,10 +280,12 @@ class CreateIssue(Contract):
     class Created(SuccessForm):
         number: int
 
-    class ValidationFailed(GitHubError):                            # GitHubError's fields, plus one more
+    class ValidationFailed(GitHubError):  # GitHubError's fields, plus one more
         errors: list[dict[str, str]]
 
-    class Request(GitHubRequestForm[Created, ValidationFailed]):    # tries ValidationFailed, then GitHubError
+    class Request(
+        GitHubRequestForm[Created, ValidationFailed]
+    ):  # tries ValidationFailed, then GitHubError
         owner: Annotated[str, Path()]
         repo: Annotated[str, Path()]
         title: str
@@ -299,7 +321,8 @@ A field whose JSON key is not a usable Python name, such as `fileId` or `@type`,
 class Request(RequestForm[Ok]):
     file_id: Annotated[str, Field(alias="fileId")]
 
-Request(file_id="F1")                 # sends {"fileId": "F1"}
+
+Request(file_id="F1")  # sends {"fileId": "F1"}
 ```
 
 - **We recommend writing the alias inside `Annotated`, not after an `=`.** With `file_id: str = Field(alias="fileId")`, the request works when it runs, but pyright and mypy reject `Request(file_id=...)`, because they read the alias and expect `fileId`. They do not read an alias inside `Annotated`, so they expect the field's name (checked on pyright 1.1.414, mypy 2.4.1 and ty 1.4.0).
@@ -349,7 +372,9 @@ A request form's fields are the body, unless a marker sends them somewhere else:
 **A request accepts only the fields its form defines** ([decision 54](decisions_log.md)). Any other field raises pydantic's `ValidationError` when the request is built, so a misspelled optional field is not silently ignored:
 
 ```python
-ListIssues.Request(owner="octocat", repo="Hello-World", per_pge=5)    # ValidationError: per_pge, Extra inputs are not permitted
+ListIssues.Request(
+    owner="octocat", repo="Hello-World", per_pge=5
+)  # ValidationError: per_pge, Extra inputs are not permitted
 ```
 
 `RequestForm` does this by setting pydantic's `extra="forbid"` as its default. A form can change it on the class statement: `class Request(RequestForm[Ok], extra="allow")` accepts unknown fields and sends them in the body, and `extra="ignore"` drops them. A nested `TypedDict` follows the form's setting, but a nested `BaseModel` uses its own (§6.8.3). Response forms drop unknown fields by default instead (§6.6), because an API can add a field to its responses at any time.
@@ -365,10 +390,11 @@ class ListIssues(Contract):
     ...
 
     class Request(RequestForm[Ok]):
-        owner: Annotated[str, Path()]                       # fills {owner}
-        repo: Annotated[str, Path()]                        # fills {repo}
-        state: Annotated[str, Query()] = "open"             # ?state=open
-        per_page: Annotated[int | None, Query()] = None     # left out when None
+        owner: Annotated[str, Path()]  # fills {owner}
+        repo: Annotated[str, Path()]  # fills {repo}
+        state: Annotated[str, Query()] = "open"  # ?state=open
+        per_page: Annotated[int | None, Query()] = None  # left out when None
+
 
 ListIssues.Request(owner="octocat", repo="Hello-World", per_page=50)
 # GET https://api.github.com/repos/octocat/Hello-World/issues?state=open&per_page=50
@@ -398,7 +424,8 @@ class GetRepo(Contract):
     class Request(RequestForm[Ok | NotModified, RepoNotFound | GitHubError]):
         owner: Annotated[str, Path()]
         repo: Annotated[str, Path()]
-        if_none_match: Annotated[str | None, Header()] = None    # sent as the if-none-match header
+        if_none_match: Annotated[str | None, Header()] = None  # sent as the if-none-match header
+
 
 GetRepo.Request(owner="octocat", repo="Hello-World", if_none_match=etag)
 ```
@@ -431,6 +458,7 @@ Some APIs need an explicit `null`, for example to clear a value, which is differ
 ```python
 from call_contract import NULL, Null
 
+
 class UpdateIssue(Contract):
     method = "PATCH"
     url = "https://api.github.com/repos/{owner}/{repo}/issues/{issue_number}"
@@ -442,6 +470,7 @@ class UpdateIssue(Contract):
         issue_number: Annotated[int, Path()]
         title: str | None = None
         milestone: int | Null | None = None
+
 
 UpdateIssue.Request(owner="octocat", repo="Hello-World", issue_number=1, title="Fix login")
 # sends {"title": "Fix login"}: the milestone is left alone
@@ -465,7 +494,7 @@ A request cannot be changed once it is built ([decision 56](decisions_log.md)). 
 
 ```python
 request = ListIssues.Request(owner="octocat", repo="Hello-World", per_page=5)
-request.per_page = 10                               # ValidationError: Instance is frozen
+request.per_page = 10  # ValidationError: Instance is frozen
 ```
 
 pydantic checks a request once, when it is built, and the client does not check it again. If a field could be changed afterwards, an invalid value would be sent with no error. `RequestForm` prevents this by setting pydantic's `frozen=True` as its default.
@@ -483,8 +512,11 @@ class ListIssues(Contract):
         repo: Annotated[str, Path()]
         page: Annotated[int, Query()] = 1
 
+
 for page in range(1, 4):
-    request = ListIssues.Request(owner="octocat", repo="Hello-World", page=page)    # a new request each time
+    request = ListIssues.Request(
+        owner="octocat", repo="Hello-World", page=page
+    )  # a new request each time
     result = client.call(request)
 ```
 
@@ -503,10 +535,11 @@ A field marked `Status()` reads the status code, and a field marked `Header()` r
 from typing import Annotated, Literal
 from call_contract import ErrorForm, Header, Status
 
+
 class RateLimited(ErrorForm):
-    status_code: Annotated[Literal[403, 429], Status()]    # from the status code
-    retry_after: Annotated[int, Header()]                  # from the retry-after header
-    message: str                                           # from the body
+    status_code: Annotated[Literal[403, 429], Status()]  # from the status code
+    retry_after: Annotated[int, Header()]  # from the retry-after header
+    message: str  # from the body
 ```
 
 GitHub sends this when a client hits its secondary rate limit: a 403 or a 429, with a `retry-after` header giving the seconds to wait. A 403 for a missing permission has no `retry-after`, so it does not match.
@@ -525,14 +558,15 @@ Status and header fields are ordinary pydantic fields, so they match the way bod
 - **A success form with no status field matches any 2xx status. If it has one, that field decides** ([decision 6](decisions_log.md)). Each form follows this rule separately, so a contract can list one form for any 2xx and another for the 304 Not Modified that answers a conditional request (§5.2):
 
   ```python
-  class Ok(SuccessForm):                                # no status field: any 2xx
+  class Ok(SuccessForm):  # no status field: any 2xx
       full_name: str
 
-  class NotModified(SuccessForm):
-      status_code: Annotated[Literal[304], Status()]    # only a 304
 
-  class Request(RequestForm[Ok | NotModified]):
-      ...
+  class NotModified(SuccessForm):
+      status_code: Annotated[Literal[304], Status()]  # only a 304
+
+
+  class Request(RequestForm[Ok | NotModified]): ...
   ```
 
   | Status field on a success form | Matches |
@@ -555,8 +589,8 @@ Status and header fields are ordinary pydantic fields, so they match the way bod
 
   ```python
   # the response carries: set-cookie: a=1 and set-cookie: b=2
-  cookies: Annotated[list[str], Header("set-cookie")]     # ["a=1", "b=2"]
-  cookie: Annotated[str, Header("set-cookie")]            # "a=1, b=2"
+  cookies: Annotated[list[str], Header("set-cookie")]  # ["a=1", "b=2"]
+  cookie: Annotated[str, Header("set-cookie")]  # "a=1, b=2"
   ```
 
 - **Unmarked headers are not extra fields.** `extra=` (§6.6) applies to body keys only, so `extra="forbid"` does not reject a response for carrying headers the form does not name.
@@ -598,8 +632,10 @@ Having no body fields, a default form matches any body with its status code, JSO
 from call_contract import NotFound
 
 match client.try_call(GetRepo.Request(owner="octocat", repo="Hello-World")):
-    case GetRepo.Ok(): ...
-    case NotFound(): ...                 # the library's form, so it is imported
+    case GetRepo.Ok():
+        ...
+    case NotFound():
+        ...  # the library's form, so it is imported
 ```
 
 `StatusError` is imported the same way, to handle every default at once with `case StatusError():`.
@@ -614,7 +650,7 @@ class GetUser(Contract):
     class Ok(SuccessForm):
         login: str
 
-    class NotFound(ErrorForm):                                # yours, not the library's
+    class NotFound(ErrorForm):  # yours, not the library's
         status_code: Annotated[Literal[404], Status()]
         message: str
 
@@ -632,7 +668,10 @@ class GetUser(Contract):
       status_code: Annotated[Literal[403, 429], Status()]
       retry_after: Annotated[int, Header()]
 
-  class GitHubRequestForm[S: SuccessForm, E: ErrorForm = Never](RequestForm[S, E | RateLimited | GitHubError]):
+
+  class GitHubRequestForm[S: SuccessForm, E: ErrorForm = Never](
+      RequestForm[S, E | RateLimited | GitHubError]
+  ):
       pass
   ```
 
@@ -683,14 +722,15 @@ class RenderMarkdown(Contract):
     method = "POST"
     url = "https://api.github.com/markdown"
 
-    class Rendered(SuccessForm):                 # the body is HTML, not JSON
+    class Rendered(SuccessForm):  # the body is HTML, not JSON
         pass
 
     class Request(RequestForm[Rendered]):
         text: str
 
+
 rendered = client.call(RenderMarkdown.Request(text="**Hello**"))
-rendered.raw_response.text                      # "<p><strong>Hello</strong></p>"
+rendered.raw_response.text  # "<p><strong>Hello</strong></p>"
 rendered.raw_response.headers["content-type"]
 ```
 
@@ -715,7 +755,7 @@ class Done(SuccessForm):
 
   ```python
   class Deleted(SuccessForm):
-      status_code: Annotated[Literal[204], Status()]    # a 200 with an error body does not match
+      status_code: Annotated[Literal[204], Status()]  # a 200 with an error body does not match
   ```
 
 - **It still carries `raw_response`**, so code can read the status code and headers.
@@ -743,8 +783,9 @@ class Ok(SuccessForm, extra="allow"):
     full_name: str
     private: bool
 
+
 repo = client.call(GetRepo.Request(owner="octocat", repo="Hello-World"))
-repo.model_extra        # {"id": 1296269, "html_url": "...", ...}: whatever else the response carried
+repo.model_extra  # {"id": 1296269, "html_url": "...", ...}: whatever else the response carried
 ```
 
 Kept fields are untyped (`Any`): type checkers know only the fields a form names. We recommend naming any field that your calling code relies on.
@@ -759,16 +800,17 @@ class ListIssues(Contract):
     url = "https://api.github.com/repos/{owner}/{repo}/issues"
 
     class Ok(SuccessForm):
-        issues: Annotated[list[Issue], Body()]               # the body is a JSON array
-        link: Annotated[str | None, Header()] = None         # the next and last pages, if there are more
+        issues: Annotated[list[Issue], Body()]  # the body is a JSON array
+        link: Annotated[str | None, Header()] = None  # the next and last pages, if there are more
 
     class Request(RequestForm[Ok]):
         owner: Annotated[str, Path()]
         repo: Annotated[str, Path()]
         state: Annotated[str, Query()] = "open"
 
+
 result = client.call(ListIssues.Request(owner="octocat", repo="Hello-World"))
-result.issues                                                # a list[Issue]
+result.issues  # a list[Issue]
 ```
 
 - **The field can have any type pydantic can validate,** not only `list`:
@@ -800,13 +842,16 @@ All of this is plain pydantic behaviour. call-contract adds no nesting rules of 
 ```python
 from typing import Annotated, NotRequired, TypedDict
 
+
 class Label(TypedDict):
     id: int
     name: str
 
+
 class ErrorDetail(TypedDict):
     code: str
     message: NotRequired[str]
+
 
 class CreateIssue(Contract):
     method = "POST"
@@ -849,6 +894,7 @@ Where attribute access or a custom validator (`@field_validator`, `@model_valida
 ```python
 from pydantic import BaseModel, field_validator
 
+
 class Label(BaseModel):
     id: int
     name: str
@@ -858,11 +904,13 @@ class Label(BaseModel):
     def lowercase(cls, value: str) -> str:
         return value.lower()
 
+
 class Created(SuccessForm):
     number: int
     labels: list[Label]
 
-issue.labels[0].name     # attribute access, not issue.labels[0]["name"]
+
+issue.labels[0].name  # attribute access, not issue.labels[0]["name"]
 ```
 
 A validator that raises `ValueError` or `AssertionError` fails the shape, and so the whole form, like any other failure. Any other exception, such as a `KeyError` or `TypeError`, is a bug in the validator: pydantic does not catch it, so it stops the match and reaches your code unchanged, and the remaining forms are not tried (checked on pydantic 2.14.4). The same holds for a validator on the form itself.
@@ -888,12 +936,15 @@ A validator that raises `ValueError` or `AssertionError` fails the shape, and so
 class GraphQLError(TypedDict):
     message: str
 
+
 class NotFoundCode(TypedDict):
     code: Literal["NOT_FOUND"]
+
 
 class NotFoundEntry(TypedDict):
     message: str
     extensions: NotFoundCode
+
 
 class GraphQLNotFound(ErrorForm):
     errors: Annotated[list[GraphQLError], AnyItem(NotFoundEntry)]
@@ -916,9 +967,11 @@ class Created(TypedDict):
     id: str
     name: str
 
+
 class Deleted(TypedDict):
     type: Literal["deleted"]
     id: str
+
 
 class Ok(SuccessForm):
     events: list[Annotated[Created | Deleted, Field(discriminator="type")]]
@@ -964,8 +1017,8 @@ A status or header field never reads the body, so a body key with the same name 
 
 ```python
 class RepoNotFound(ErrorForm):
-    status: Annotated[Literal[404], Status()]               # 404, from the HTTP status
-    body_status: Annotated[str, Field(alias="status")]      # "404", from the body {"status": "404"}
+    status: Annotated[Literal[404], Status()]  # 404, from the HTTP status
+    body_status: Annotated[str, Field(alias="status")]  # "404", from the body {"status": "404"}
 ```
 
 - **The second field needs its own name.** If both are called `status`, the second definition overwrites the first, as with any name in a Python class. The form is then left with one field, which reads the body, and the status is no longer checked.
@@ -998,13 +1051,15 @@ Responses can carry secrets too: a session cookie in a `set-cookie` header, or a
 ```python
 from pydantic import SecretStr
 
+
 class TokenIssued(SuccessForm):
     access_token: SecretStr
     session: Annotated[SecretStr, Header("set-cookie")]
 
+
 issued = client.call(GetToken.Request(code=code))
-print(issued)                                   # access_token=SecretStr('**********') ...
-issued.access_token.get_secret_value()          # the real token
+print(issued)  # access_token=SecretStr('**********') ...
+issued.access_token.get_secret_value()  # the real token
 ```
 
 Four other places could show a secret:
@@ -1037,8 +1092,10 @@ Every call uses two different clients. You create both, and give the httpx2 clie
 import httpx2
 from call_contract import Client
 
-github = httpx2.Client(base_url="https://api.github.com", timeout=5)    # httpx2's client: sends requests
-client = Client(http_client=github)                                     # call-contract's client: runs contracts
+github = httpx2.Client(
+    base_url="https://api.github.com", timeout=5
+)  # httpx2's client: sends requests
+client = Client(http_client=github)  # call-contract's client: runs contracts
 ```
 
 | | call-contract's `Client` | `httpx2.Client` |
@@ -1089,20 +1146,26 @@ request = GetRepo.Request(owner="octocat", repo="Hello-World")
 
 # Raise on an error form
 try:
-    repo = client.call(request)                               # typed as GetRepo.Ok
+    repo = client.call(request)  # typed as GetRepo.Ok
 except CallFailed as failed:
-    match failed.error:                                       # an error form, or None
-        case GetRepo.RepoNotFound(): ...
-        case _: raise                                         # includes UnexpectedResponse
+    match failed.error:  # an error form, or None
+        case GetRepo.RepoNotFound():
+            ...
+        case _:
+            raise  # includes UnexpectedResponse
 
 # Or return it
 result = client.try_call(request)
 # typed as GetRepo.Ok | GetRepo.RepoNotFound | GitHubError | StatusError
 match result:
-    case GetRepo.Ok(): ...
-    case GetRepo.RepoNotFound(): ...
-    case GitHubError() | StatusError(): ...
-    case _: assert_never(result)                              # a type error if a case above is missing
+    case GetRepo.Ok():
+        ...
+    case GetRepo.RepoNotFound():
+        ...
+    case GitHubError() | StatusError():
+        ...
+    case _:
+        assert_never(result)  # a type error if a case above is missing
 
 # Return unexpected responses too, instead of raising them
 result = client.try_call(request, allow_unexpected=True)
@@ -1117,9 +1180,9 @@ from call_contract import UnexpectedResponse
 try:
     repo = client.call(request)
 except UnexpectedResponse as unexpected:
-    ...                                                       # unexpected.raw_response.status_code, .headers, .content
+    ...  # unexpected.raw_response.status_code, .headers, .content
 except CallFailed as failed:
-    ...                                                       # failed.error is an error form
+    ...  # failed.error is an error form
 ```
 
 In the `try_call` example without the flag, an unexpected response is raised, not returned, and nothing catches it.
@@ -1141,11 +1204,14 @@ We recommend testing through httpx2's `MockTransport` ([decision 43](decisions_l
 
 ```python
 def handler(request: httpx2.Request) -> httpx2.Response:
-    return httpx2.Response(404, json={"message": "Not Found", "documentation_url": "https://docs.github.com/rest"})
+    return httpx2.Response(
+        404, json={"message": "Not Found", "documentation_url": "https://docs.github.com/rest"}
+    )
+
 
 client = Client(http_client=httpx2.Client(transport=httpx2.MockTransport(handler)))
 result = client.try_call(GetRepo.Request(owner="octocat", repo="no-such-repo"))
-assert result == GetRepo.RepoNotFound(message="Not Found")    # raw_response is not compared (§6.4)
+assert result == GetRepo.RepoNotFound(message="Not Found")  # raw_response is not compared (§6.4)
 ```
 
 Replacing `client.call` with a fake that returns a form built by hand, such as `GetRepo.Ok(full_name="octocat/Hello-World", private=False)`, skips the contract, and the form has no `raw_response` (§10.3.4).
@@ -1241,7 +1307,7 @@ The message shows only top-level field names and error codes because the rest of
 The client can include the whole response in the message:
 
 ```python
-client = Client(http_client=github, response_in_message=True)    # the default is False
+client = Client(http_client=github, response_in_message=True)  # the default is False
 ```
 
 The message then also holds every header, the full body, never cut short, and each failure's full location and description, so a traceback or log line shows exactly what arrived. This is what a contract's author needs to add a missing form, so it suits development, and APIs whose responses are known to carry no secrets.

@@ -1,6 +1,9 @@
-from typing import Never
+from typing import TYPE_CHECKING, ClassVar, Never
 
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    from ..contract import Contract
 
 
 class SuccessForm(BaseModel):
@@ -26,3 +29,5 @@ class RequestForm[S: SuccessForm, E: ErrorForm = Never](BaseModel):
     sends, and its type parameters name the forms the response can match. The error forms
     can be left out.
     """
+
+    _contract: ClassVar[type[Contract]]
