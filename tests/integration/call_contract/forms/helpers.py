@@ -264,11 +264,23 @@ class TwoParameterFormRequestForm[A, B](RequestForm[TwoParameterForm[A, B]]):
     pass
 
 
-class ThreeParameterFormRequestForm[A, B, C](RequestForm[ThreeParameterForm[A, B, C]]):
+class ThreeParameterFormRequestForm[A, B, C](RequestForm[ThreeParameterForm[C, A, B]]):
     pass
 
 
-class PartlyFilledFormRequestForm[B](RequestForm[TwoParameterForm[FirstItem, B]]):
+class PartlyFilledFormRequestForm[B](RequestForm[ThreeParameterForm[FirstItem, B, int]]):
+    pass
+
+
+class TwoGenericFormsRequestForm[A, B](RequestForm[GenericForm[A] | GenericForm[B]]):
+    pass
+
+
+class ItemInUnionRequestForm[T](RequestForm[GenericForm[T | SecondItem]]):
+    pass
+
+
+class GenericModelRequestForm[T](RequestForm[GenericModel[T]]):
     pass
 
 

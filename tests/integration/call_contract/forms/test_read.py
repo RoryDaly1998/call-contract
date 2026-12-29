@@ -83,8 +83,10 @@ from tests.integration.call_contract.forms.helpers import (
     GenericFormSubclassRequestForm,
     GenericModelFirstRequestForm,
     GenericModelLastRequestForm,
+    GenericModelRequestForm,
     GrowingLoopAlias,
     ItemAlias,
+    ItemInUnionRequestForm,
     ItemsAlias,
     LeadsIntoLoopRequestForm,
     ListItemRequestForm,
@@ -136,6 +138,7 @@ from tests.integration.call_contract.forms.helpers import (
     ThreeStepLoopFromThirdRequestForm,
     ThreeStepLoopRequestForm,
     TooManyValuesLoopAlias,
+    TwoGenericFormsRequestForm,
     TwoParameterFormRequestForm,
     TwoStepLoopAlias,
     TwoStepLoopRequestForm,
@@ -478,11 +481,11 @@ class TestGetFormsGenericForms:
             ),
             (
                 build_request(ThreeParameterFormRequestForm[FirstItem, SecondItem, int]),
-                ((ThreeParameterForm[FirstItem, SecondItem, int],), ()),
+                ((ThreeParameterForm[int, FirstItem, SecondItem],), ()),
             ),
             (
                 build_request(PartlyFilledFormRequestForm[SecondItem]),
-                ((TwoParameterForm[FirstItem, SecondItem],), ()),
+                ((ThreeParameterForm[FirstItem, SecondItem, int],), ()),
             ),
             (
                 build_request(OuterGenericFormRequestForm[FirstItem]),
@@ -491,6 +494,10 @@ class TestGetFormsGenericForms:
             (
                 build_request(FormOrGenericFormRequestForm[FirstSuccess]),
                 ((FirstSuccess, GenericForm[FirstSuccess]), ()),
+            ),
+            (
+                build_request(TwoGenericFormsRequestForm[FirstItem, SecondItem]),
+                ((GenericForm[FirstItem], GenericForm[SecondItem]), ()),
             ),
             (
                 build_request(RepeatAfterFillRequestForm[FirstItem]),
@@ -528,6 +535,18 @@ class TestGetFormsGenericForms:
                 ((GenericForm[OptionalFieldForm[FirstItem]],), ()),
             ),
             (
+                build_request(ItemInUnionRequestForm[FirstItem]),
+                ((GenericForm[FirstItem | SecondItem],), ()),
+            ),
+            (
+                build_request(GenericFormRequestForm[list[FirstItem]]),
+                ((GenericForm[list[FirstItem]],), (SharedError,)),
+            ),
+            (
+                build_request(GenericFormRequestForm[OptionalFieldForm[FirstItem]]),
+                ((GenericForm[OptionalFieldForm[FirstItem]],), (SharedError,)),
+            ),
+            (
                 build_request(SelfContainingFormRequestForm[FirstItem]),
                 ((SelfContainingForm[FirstItem],), ()),
             ),
@@ -551,10 +570,11 @@ class TestGetFormsGenericForms:
             "union_of_three_item_shapes",
             "never_in_item_union",
             "two_parameters",
-            "three_parameters",
+            "three_parameters_in_other_order",
             "partly_filled",
             "through_three_layers",
             "form_and_generic_form_in_one_slot",
+            "same_generic_form_with_two_parameters",
             "repeat_once_filled",
             "repeat_once_partly_filled_form_is_filled",
             "generic_error_form",
@@ -566,6 +586,9 @@ class TestGetFormsGenericForms:
             "same_parameter_in_both_slots",
             "parameter_inside_list",
             "parameter_inside_other_generic_form",
+            "parameter_inside_union",
+            "list_as_item",
+            "generic_form_as_item",
             "form_that_contains_itself",
             "subclass_of_generic_form",
             "subclass_of_filled_form",
@@ -575,6 +598,11 @@ class TestGetFormsGenericForms:
     )
     def test_returns_generic_forms_with_type_parameters_filled(self, request_class, expected):
         assert get_forms(request_class) == expected
+
+    def test_returns_generic_form_filled_with_unhashable_values(self):
+        one, two = Annotated[FirstItem, {"x": 1}], Annotated[FirstItem, {"x": 1}] | SecondItem
+        form = get_forms(build_request(TwoParameterFormRequestForm[one, two]))[0][0]
+        assert vars(form)["__pydantic_generic_metadata__"]["args"] == (one, two)
 
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
@@ -948,6 +976,7 @@ class TestGetFormsPassThrough:
             (build_request(RequestForm["FirstSuccess"]), (("FirstSuccess",), ())),
             (build_request(RequestForm[None]), ((None,), ())),
             (build_request(RequestForm[FirstSuccess, None]), ((FirstSuccess,), (None,))),
+            (build_request(GenericModelRequestForm[FirstItem]), ((GenericModel[FirstItem],), ())),
             (
                 build_request(ListOfParameterRequestForm[FirstSuccess]),
                 ((list[LIST_PARAMETER],), ()),
@@ -991,6 +1020,7 @@ class TestGetFormsPassThrough:
             "string",
             "none_in_success_slot",
             "none_in_error_slot",
+            "pydantic_generic_class",
             "list_of_type_parameter",
             "unhashable_through_request_base",
             "unhashable_through_alias",
