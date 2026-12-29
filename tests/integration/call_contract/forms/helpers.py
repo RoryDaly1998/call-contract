@@ -69,10 +69,12 @@ type TwoStepLoopAlias = OtherStepLoopAlias | FirstError
 type OtherStepLoopAlias = TwoStepLoopAlias | SecondError
 type ThreeStepLoopAlias = SecondStepLoopAlias | FirstError
 type SecondStepLoopAlias = ThirdStepLoopAlias | SecondError
-type ThirdStepLoopAlias = ThreeStepLoopAlias | ThirdError
+type ThirdStepLoopAlias = ThirdError | ThreeStepLoopAlias
+type LeadsIntoLoopAlias = SelfLoopAlias | ThirdError
 type GrowingLoopAlias[A] = GrowingLoopAlias[A | FirstError] | SecondError
 type DefaultLoopAlias[A = DefaultLoopAlias] = A | FirstError
 type TooManyValuesLoopAlias[A] = TooManyValuesLoopAlias[A, A] | FirstError
+type TooManyValuesInsideAlias[A] = OneParameterAlias[A, A]
 type MissingAlias = TypeCheckingOnlyForm | FirstSuccess
 type UndeclaredParameterAlias = UNDECLARED_PARAMETER | FirstError
 
@@ -480,6 +482,14 @@ class ListRepeatRequestForm[E](RequestForm[FirstSuccess, E | list[FirstError]]):
 
 
 class ListOfParameterRequestForm[T](RequestForm[list[T]]):
+    pass
+
+
+class PlainClassBareRequestForm(PlainClass, RequestForm):
+    pass
+
+
+class SeveralBareBasesRequestForm(PlainClassBareRequestForm):
     pass
 
 

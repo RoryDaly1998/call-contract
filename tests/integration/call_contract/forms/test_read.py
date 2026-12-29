@@ -95,6 +95,7 @@ from tests.integration.call_contract.forms.helpers import (
     ItemAlias,
     ItemInUnionRequestForm,
     ItemsAlias,
+    LeadsIntoLoopAlias,
     LeadsIntoLoopRequestForm,
     ListItemRequestForm,
     ListOfParameterRequestForm,
@@ -137,6 +138,7 @@ from tests.integration.call_contract.forms.helpers import (
     SelfContainingFormRequestForm,
     SelfLoopAlias,
     SelfLoopRequestForm,
+    SeveralBareBasesRequestForm,
     SeveralFormsAlias,
     SharedBeforeAddedRequestForm,
     SharedDefaultsRequestForm,
@@ -151,6 +153,7 @@ from tests.integration.call_contract.forms.helpers import (
     ThreeParameterAlias,
     ThreeParameterFormRequestForm,
     ThreeStepLoopAlias,
+    TooManyValuesInsideAlias,
     TooManyValuesLoopAlias,
     TwoGenericFormsRequestForm,
     TwoParameterFormRequestForm,
@@ -1218,184 +1221,203 @@ class TestGetFormsPassThrough:
 class TestGetFormsErrors:
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
-        ("request_class", "name"),
+        ("request_class", "message"),
         [
-            (build_request(SharedErrorRequestForm), "S"),
-            (build_request(RequestForm[GenericForm]), "T"),
-            (build_request(RequestForm[GenericForm[TwoParameterForm]]), "A"),
-            (build_request(UnfilledDefaultRequestForm), "A"),
-            (build_request(EarlierParameterInFormRequestForm), "T"),
-            (build_request(RequestForm[FirstSuccess, OneParameterAlias]), "A"),
-            (build_request(RequestForm[FirstSuccess, TwoParameterAlias[FirstError]]), "B"),
+            (build_request(SharedErrorRequestForm), "Type parameter S is left unfilled"),
+            (build_request(RequestForm[GenericForm]), "Type parameter T is left unfilled"),
+            (
+                build_request(RequestForm[GenericForm[TwoParameterForm]]),
+                "Type parameter A is left unfilled",
+            ),
+            (build_request(UnfilledDefaultRequestForm), "Type parameter A is left unfilled"),
+            (build_request(EarlierParameterInFormRequestForm), "Type parameter T is left unfilled"),
+            (
+                build_request(RequestForm[FirstSuccess, TwoParameterAlias]),
+                "Type parameter A is left unfilled",
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, TwoParameterAlias[FirstError]]),
+                "Type parameter B is left unfilled",
+            ),
             (
                 build_request(
                     RequestForm[FirstSuccess, OneParameterAlias[TwoParameterAlias[FirstError]]]
                 ),
-                "B",
+                "Type parameter B is left unfilled",
             ),
-            (build_request(RequestForm[BareGenericFormAlias]), "T"),
-            (build_request(UndeclaredParameterRequestForm[SecondError]), "E"),
-            (RequestForm[FirstSuccess, OneParameterAlias[FirstError] | ALIAS_PARAMETER], "A"),
-        ],
-        ids=[
-            "bare_base",
-            "bare_generic_form",
-            "bare_generic_form_inside_generic_form",
-            "default_naming_unfilled_parameter",
-            "generic_form_default_naming_unfilled_parameter",
-            "bare_alias",
-            "second_value_of_alias_left_out",
-            "inside_value_of_alias",
-            "alias_of_bare_generic_form",
-            "alias_using_parameter_it_does_not_declare",
-            "alias_parameter_used_outside_its_alias",
-        ],
-    )
-    def test_raises_unfilled_error_naming_type_parameter(self, request_class, name):
-        with pytest.raises(TypeError, match=f"Type parameter {name} is left unfilled"):
-            get_forms(request_class)
-
-    @pytest.mark.doc_example
-    @pytest.mark.parametrize(
-        ("request_class", "name"),
-        [
-            (build_request(SelfLoopRequestForm), "S"),
-            (build_request(TwoStepLoopRequestForm), "S"),
-            (RequestForm[FIRST_LOOP_PARAMETER], "A"),
-            (RequestForm[SECOND_LOOP_PARAMETER], "B"),
-            (RequestForm[THIRD_LOOP_PARAMETER], "C"),
-            (build_request(LeadsIntoLoopRequestForm), "P"),
-            (build_request(UnusedLoopRequestForm[FirstSuccess]), "X"),
-            (build_request(UnionLoopRequestForm), "S"),
-            (build_request(GenericFormLoopRequestForm), "S"),
-            (build_request(LoopThroughAliasRequestForm), "S"),
-        ],
-        ids=[
-            "self",
-            "two_steps",
-            "three_steps_from_first",
-            "three_steps_from_second",
-            "three_steps_from_third",
-            "into_loop_of_other_parameter",
-            "parameter_no_form_uses",
-            "through_union",
-            "through_generic_form",
-            "through_alias",
-        ],
-    )
-    def test_raises_loop_error_naming_type_parameter(self, request_class, name):
-        with pytest.raises(TypeError, match=f"type parameter {name} leads back to itself"):
-            get_forms(request_class)
-
-    @pytest.mark.doc_example
-    @pytest.mark.parametrize(
-        ("request_class", "name"),
-        [
-            (build_request(RequestForm[FirstSuccess, SelfLoopAlias]), "SelfLoopAlias"),
-            (build_request(RequestForm[FirstSuccess, TwoStepLoopAlias]), "TwoStepLoopAlias"),
-            (build_request(RequestForm[FirstSuccess, ThreeStepLoopAlias]), "ThreeStepLoopAlias"),
-            (build_request(RequestForm[FirstSuccess, SecondStepLoopAlias]), "SecondStepLoopAlias"),
-            (build_request(RequestForm[FirstSuccess, ThirdStepLoopAlias]), "ThirdStepLoopAlias"),
+            (build_request(RequestForm[BareGenericFormAlias]), "Type parameter T is left unfilled"),
+            (
+                build_request(UndeclaredParameterRequestForm[SecondError]),
+                "Type parameter E is left unfilled",
+            ),
+            (
+                RequestForm[FirstSuccess, OneParameterAlias[FirstError] | ALIAS_PARAMETER],
+                "Type parameter A is left unfilled",
+            ),
+            (build_request(SelfLoopRequestForm), "type parameter S leads back to itself"),
+            (build_request(TwoStepLoopRequestForm), "type parameter S leads back to itself"),
+            (RequestForm[FIRST_LOOP_PARAMETER], "type parameter A leads back to itself"),
+            (RequestForm[SECOND_LOOP_PARAMETER], "type parameter B leads back to itself"),
+            (RequestForm[THIRD_LOOP_PARAMETER], "type parameter C leads back to itself"),
+            (build_request(LeadsIntoLoopRequestForm), "type parameter P leads back to itself"),
+            (
+                build_request(UnusedLoopRequestForm[FirstSuccess]),
+                "type parameter X leads back to itself",
+            ),
+            (build_request(UnionLoopRequestForm), "type parameter S leads back to itself"),
+            (build_request(GenericFormLoopRequestForm), "type parameter S leads back to itself"),
+            (build_request(LoopThroughAliasRequestForm), "type parameter S leads back to itself"),
+            (
+                build_request(RequestForm[FirstSuccess, SelfLoopAlias]),
+                "type alias SelfLoopAlias leads back to itself",
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, TwoStepLoopAlias]),
+                "type alias TwoStepLoopAlias leads back to itself",
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, ThreeStepLoopAlias]),
+                "type alias ThreeStepLoopAlias leads back to itself",
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, SecondStepLoopAlias]),
+                "type alias SecondStepLoopAlias leads back to itself",
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, ThirdStepLoopAlias]),
+                "type alias ThirdStepLoopAlias leads back to itself",
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, LeadsIntoLoopAlias]),
+                "type alias SelfLoopAlias leads back to itself",
+            ),
             (
                 build_request(RequestForm[FirstSuccess, GrowingLoopAlias[ThirdError]]),
-                "GrowingLoopAlias",
+                "type alias GrowingLoopAlias leads back to itself",
             ),
-            (build_request(RequestForm[FirstSuccess, DefaultLoopAlias]), "DefaultLoopAlias"),
+            (
+                build_request(RequestForm[FirstSuccess, DefaultLoopAlias]),
+                "type alias DefaultLoopAlias leads back to itself",
+            ),
             (
                 build_request(RequestForm[FirstSuccess, OneParameterAlias[SelfLoopAlias]]),
-                "SelfLoopAlias",
+                "type alias SelfLoopAlias leads back to itself",
             ),
-            (build_request(AliasLoopDefaultRequestForm), "SelfLoopAlias"),
+            (
+                build_request(AliasLoopDefaultRequestForm),
+                "type alias SelfLoopAlias leads back to itself",
+            ),
             (
                 build_request(RequestForm[FirstSuccess, TooManyValuesLoopAlias[SecondError]]),
-                "TooManyValuesLoopAlias",
+                "type alias TooManyValuesLoopAlias leads back to itself",
             ),
-        ],
-        ids=[
-            "self",
-            "two_steps",
-            "three_steps_from_first",
-            "three_steps_from_second",
-            "three_steps_from_third",
-            "values_that_change_each_time",
-            "through_own_default",
-            "inside_value_of_alias",
-            "through_default_of_request_base",
-            "loop_that_also_has_too_many_values",
-        ],
-    )
-    def test_raises_loop_error_naming_type_alias(self, request_class, name):
-        with pytest.raises(TypeError, match=f"type alias {name} leads back to itself"):
-            get_forms(request_class)
-
-    @pytest.mark.doc_example
-    @pytest.mark.parametrize(
-        ("error", "message"),
-        [
             (
-                OneParameterAlias[FirstError, SecondError],
+                build_request(RequestForm[FirstSuccess, OneParameterAlias[FirstError, Never]]),
                 "OneParameterAlias was given 2 values in square brackets, but takes at most 1",
             ),
             (
-                TwoParameterAlias[FirstError, SecondError, ThirdError],
-                "TwoParameterAlias was given 3 values in square brackets, but takes at most 2",
+                build_request(
+                    RequestForm[
+                        FirstSuccess,
+                        DefaultedAlias[FirstError, SecondError, ThirdError, SharedError],
+                    ]
+                ),
+                "DefaultedAlias was given 4 values in square brackets, but takes at most 2",
             ),
             (
-                OneParameterAlias[TwoParameterAlias[FirstError], SecondError],
+                build_request(RequestForm[FirstSuccess, TooManyValuesInsideAlias[FirstError]]),
+                "OneParameterAlias was given 2 values in square brackets, but takes at most 1",
+            ),
+            (
+                build_request(
+                    RequestForm[
+                        FirstSuccess, OneParameterAlias[TwoParameterAlias[FirstError], SecondError]
+                    ]
+                ),
                 "OneParameterAlias was given 2 values",
             ),
-        ],
-        ids=["one_parameter", "two_parameters", "value_that_is_also_unfilled"],
-    )
-    def test_raises_too_many_values_error_naming_type_alias(self, error, message):
-        request_class = build_request(RequestForm[FirstSuccess, error])
-        with pytest.raises(TypeError, match=message):
-            get_forms(request_class)
-
-    @pytest.mark.parametrize(
-        ("request_class", "message"),
-        [
             (build_request(UnfilledThenLoopRequestForm), "Type parameter S is left unfilled"),
             (build_request(LoopThenUnfilledRequestForm), "type parameter S leads back to itself"),
+            (build_request(RequestForm), "^Request must subclass RequestForm"),
+            (SeveralBareBasesRequestForm, "^SeveralBareBasesRequestForm must subclass RequestForm"),
+            (RequestForm, "^RequestForm must subclass RequestForm"),
         ],
-        ids=["unfilled_then_loop", "loop_then_unfilled"],
+        ids=[
+            "unfilled_base",
+            "unfilled_generic_form",
+            "unfilled_generic_form_inside_generic_form",
+            "unfilled_parameter_named_by_default",
+            "unfilled_parameter_named_by_generic_form_default",
+            "unfilled_alias_with_two_parameters",
+            "unfilled_second_parameter_of_alias",
+            "unfilled_inside_value_of_alias",
+            "unfilled_alias_of_bare_generic_form",
+            "unfilled_parameter_alias_does_not_declare",
+            "unfilled_alias_parameter_used_outside_its_alias",
+            "default_loop_self",
+            "default_loop_two_steps",
+            "default_loop_three_steps_from_first",
+            "default_loop_three_steps_from_second",
+            "default_loop_three_steps_from_third",
+            "default_loop_into_loop_of_other_parameter",
+            "default_loop_parameter_no_form_uses",
+            "default_loop_through_union",
+            "default_loop_through_generic_form",
+            "default_loop_through_alias",
+            "alias_loop_self",
+            "alias_loop_two_steps",
+            "alias_loop_three_steps_from_first",
+            "alias_loop_three_steps_from_second",
+            "alias_loop_three_steps_from_third",
+            "alias_loop_into_loop_of_other_alias",
+            "alias_loop_values_that_change_each_time",
+            "alias_loop_through_own_default",
+            "alias_loop_inside_value_of_alias",
+            "alias_loop_through_default_of_request_base",
+            "alias_loop_with_too_many_values",
+            "too_many_values_extra_never",
+            "too_many_values_two_extra_values_with_default",
+            "too_many_values_inside_other_alias",
+            "too_many_values_with_one_unfilled",
+            "both_slots_wrong_unfilled_then_loop",
+            "both_slots_wrong_loop_then_unfilled",
+            "no_filled_request_form_in_bare_subclass",
+            "no_filled_request_form_in_several_bare_bases_and_plain_class",
+            "no_filled_request_form_in_request_form_itself",
+        ],
     )
-    def test_raises_error_of_success_slot_when_both_slots_are_wrong(self, request_class, message):
+    def test_raises_type_error_that_names_the_cause(self, request_class, message):
         with pytest.raises(TypeError, match=message):
-            get_forms(request_class)
-
-    @pytest.mark.parametrize(
-        "request_class",
-        [build_request(MissingDefaultRequestForm), build_request(RequestForm[MissingAlias])],
-        ids=["default", "alias"],
-    )
-    def test_propagates_name_error_for_class_that_is_not_defined(self, request_class):
-        with pytest.raises(NameError, match="TypeCheckingOnlyForm"):
             get_forms(request_class)
 
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
-        "request_class",
+        ("request_class", "error", "message"),
         [
-            build_request(GenericFormRequestForm[Never]),
-            build_request(RequestForm[GenericFormAlias[Never]]),
+            (build_request(MissingDefaultRequestForm), NameError, "TypeCheckingOnlyForm"),
+            (build_request(RequestForm[MissingAlias]), NameError, "TypeCheckingOnlyForm"),
+            (
+                build_request(GenericFormRequestForm[Never]),
+                PydanticSchemaGenerationError,
+                "typing.Never",
+            ),
+            (
+                build_request(RequestForm[GenericFormAlias[Never]]),
+                PydanticSchemaGenerationError,
+                "typing.Never",
+            ),
         ],
-        ids=["request_base", "alias"],
+        ids=[
+            "undefined_class_in_default",
+            "undefined_class_in_alias",
+            "never_that_does_not_fit_through_request_base",
+            "never_that_does_not_fit_through_alias",
+        ],
     )
-    def test_propagates_pydantic_error_where_never_does_not_fit(self, request_class):
-        with pytest.raises(PydanticSchemaGenerationError):
+    def test_propagates_error_from_python_or_pydantic(self, request_class, error, message):
+        with pytest.raises(error, match=message):
             get_forms(request_class)
 
     def test_pydantic_raises_recursion_error_for_field_that_uses_looping_default(self):
         with pytest.raises(RecursionError, match="maximum recursion depth exceeded"):
             define_request_form_with_looping_field()
-
-    @pytest.mark.doc_example
-    @pytest.mark.parametrize(
-        ("request_class", "name"),
-        [(build_request(RequestForm), "Request"), (RequestForm, "RequestForm")],
-        ids=["bare_request_form_subclass", "request_form_itself"],
-    )
-    def test_raises_type_error_without_filled_request_form(self, request_class, name):
-        with pytest.raises(TypeError, match=f"^{name} must subclass RequestForm"):
-            get_forms(request_class)
