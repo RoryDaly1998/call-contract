@@ -61,8 +61,6 @@ type TooManyValuesLoopAlias[A] = TooManyValuesLoopAlias[A, A] | FirstError
 type MissingAlias = TypeCheckingOnlyForm | FirstSuccess
 type UndeclaredParameterAlias = UNDECLARED_PARAMETER | FirstError
 
-OlderAlias = FirstError | SecondError
-
 
 class SameNameAliases:
     type ErrorAlias = AliasOfAlias | SharedError
@@ -93,9 +91,17 @@ class SharedBeforeAddedRequestForm[S: SuccessForm, E: ErrorForm = Never](
 
 
 class SharedFirstRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    SharedErrorRequestForm[S, SharedError | E]
+    SharedErrorRequestForm[S, SharedError | E | SecondSharedError]
 ):
     pass
+
+
+class FieldsRequestForm[S: SuccessForm, E: ErrorForm = Never](SharedErrorRequestForm[S, E]):
+    page: int = 1
+
+
+class RequestWithFields(FieldsRequestForm[FirstSuccess, FirstError]):
+    title: str
 
 
 class NonGenericRequestForm(SharedErrorRequestForm[FirstSuccess]):

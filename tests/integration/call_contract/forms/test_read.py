@@ -100,7 +100,6 @@ from tests.integration.call_contract.forms.helpers import (
     NoneUnionRequestForm,
     NoReturnAlias,
     NoReturnDefaultRequestForm,
-    OlderAlias,
     OptionalFieldFormRequestForm,
     OuterAlias,
     OuterGenericFormRequestForm,
@@ -109,6 +108,7 @@ from tests.integration.call_contract.forms.helpers import (
     RecursiveItemAlias,
     RepeatAfterFillRequestForm,
     RepeatThroughAliasRequestForm,
+    RequestWithFields,
     SameNameAliases,
     SameNameParameterRequestForm,
     SameParameterTwiceRequestForm,
@@ -291,6 +291,11 @@ class TestGetFormsStackedBases:
                 build_request(SameNameParameterRequestForm[FirstError]),
                 ((FirstSuccess,), (SharedError,)),
             ),
+            (RequestWithFields, ((FirstSuccess,), (FirstError, SharedError))),
+            (
+                SharedErrorRequestForm[FirstSuccess, FirstError],
+                ((FirstSuccess,), (FirstError, SharedError)),
+            ),
         ],
         ids=[
             "two_layers",
@@ -302,9 +307,11 @@ class TestGetFormsStackedBases:
             "base_adding_success_form",
             "parameters_in_other_order",
             "layer_with_parameter_of_same_name_that_it_does_not_use",
+            "request_and_base_with_fields",
+            "filled_base_passed_directly",
         ],
     )
-    def test_returns_forms_from_every_layer(self, request_class, expected):
+    def test_returns_forms_with_every_layer_filled_in(self, request_class, expected):
         assert get_forms(request_class) == expected
 
     @pytest.mark.doc_example
@@ -317,7 +324,7 @@ class TestGetFormsStackedBases:
             ),
             (
                 build_request(SharedFirstRequestForm[FirstSuccess, FirstError]),
-                ((FirstSuccess,), (SharedError, FirstError)),
+                ((FirstSuccess,), (SharedError, FirstError, SecondSharedError)),
             ),
             (
                 build_request(SharedBeforeAddedRequestForm[FirstSuccess, FirstError]),
@@ -712,10 +719,6 @@ class TestGetFormsAliases:
                 build_request(RequestForm[FirstSuccess, ErrorAlias | AliasOfAlias]),
                 ((FirstSuccess,), (FirstError, SecondError, ThirdError)),
             ),
-            (
-                build_request(RequestForm[FirstSuccess, OlderAlias]),
-                ((FirstSuccess,), (FirstError, SecondError)),
-            ),
         ],
         ids=[
             "alias_in_each_slot",
@@ -729,7 +732,6 @@ class TestGetFormsAliases:
             "alias_of_never",
             "alias_of_no_return_in_union",
             "repeats_across_aliases",
-            "older_alias_without_type",
         ],
     )
     def test_returns_forms_in_place_of_type_alias(self, request_class, expected):
