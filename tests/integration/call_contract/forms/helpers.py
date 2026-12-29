@@ -1,3 +1,4 @@
+from types import NoneType
 from typing import TYPE_CHECKING, Annotated, Never, NoReturn
 
 from pydantic import BaseModel
@@ -400,6 +401,20 @@ class EarlierDefaultFormRequestForm[T](RequestForm[EarlierDefaultForm[T]]):
 
 
 class NoneUnionRequestForm[T](RequestForm[OptionalFieldForm[T | None]]):
+    pass
+
+
+class NoneUnionInEverySlotRequestForm[A, B](
+    RequestForm[TwoParameterForm[A | None, B | None], GenericErrorForm[A | None]]
+):
+    pass
+
+
+class NoneFixedRequestForm[C](RequestForm[ThreeParameterForm[None, NoneType, C]]):
+    pass
+
+
+class NoneUnionInsideFormRequestForm[T](RequestForm[GenericForm[OptionalFieldForm[T | None]]]):
     pass
 
 

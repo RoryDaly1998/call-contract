@@ -102,7 +102,10 @@ from tests.integration.call_contract.forms.helpers import (
     NeverInDefaultRequestForm,
     NoneAlias,
     NoneDefaultRequestForm,
+    NoneFixedRequestForm,
     NoneRepeatRequestForm,
+    NoneUnionInEverySlotRequestForm,
+    NoneUnionInsideFormRequestForm,
     NoneUnionRequestForm,
     NoReturnAlias,
     NoReturnDefaultRequestForm,
@@ -635,13 +638,37 @@ class TestGetFormsNoneInGenericForms:
         ("request_class", "expected"),
         [
             (build_request(OptionalFieldFormRequestForm[None]), ((OptionalFieldForm[None],), ())),
+            (
+                build_request(OptionalFieldFormRequestForm[NoneType]),
+                ((OptionalFieldForm[None],), ()),
+            ),
             (build_request(NoneUnionRequestForm[None]), ((OptionalFieldForm[None],), ())),
+            (
+                build_request(NoneUnionInEverySlotRequestForm[None, None]),
+                ((TwoParameterForm[None, None],), (GenericErrorForm[None],)),
+            ),
+            (
+                build_request(NoneFixedRequestForm[SecondItem]),
+                ((ThreeParameterForm[None, None, SecondItem],), ()),
+            ),
             (build_request(NoneUnionRequestForm[Never]), ((OptionalFieldForm[None],), ())),
             (
                 build_request(OptionalFieldFormRequestForm[NoneAlias[None]]),
                 ((OptionalFieldForm[None],), ()),
             ),
             (build_request(ListItemRequestForm[None]), ((GenericForm[list[None]],), ())),
+            (
+                build_request(FormItemRequestForm[None]),
+                ((GenericForm[OptionalFieldForm[None]],), ()),
+            ),
+            (
+                build_request(OptionalFieldFormRequestForm[None | FirstItem | SecondItem]),
+                ((OptionalFieldForm[None | FirstItem | SecondItem],), ()),
+            ),
+            (
+                build_request(ListItemRequestForm[FirstItem | None]),
+                ((GenericForm[list[FirstItem | None]],), ()),
+            ),
             (
                 build_request(NoneUnionRequestForm[FirstItem]),
                 ((OptionalFieldForm[FirstItem | None],), ()),
@@ -659,6 +686,14 @@ class TestGetFormsNoneInGenericForms:
                 ((OptionalFieldForm[list[NoneType]],), ()),
             ),
             (
+                build_request(NoneUnionInsideFormRequestForm[None]),
+                ((GenericForm[OptionalFieldForm[NoneType]],), ()),
+            ),
+            (
+                build_request(RequestForm[OptionalFieldForm[NoneType]]),
+                ((OptionalFieldForm[NoneType],), ()),
+            ),
+            (
                 build_request(ListItemRequestForm[TwoParameterAlias[None, None]]),
                 ((GenericForm[list[NoneType]],), ()),
             ),
@@ -670,14 +705,22 @@ class TestGetFormsNoneInGenericForms:
         ],
         ids=[
             "none_value",
+            "none_type_value",
             "none_value_in_union_with_none",
+            "none_value_in_every_union_with_none_in_both_slots",
+            "none_and_none_type_written_in_partly_filled_form",
             "never_in_union_with_none",
             "alias_adding_none_to_none",
             "none_value_inside_list",
+            "none_value_inside_other_generic_form",
+            "union_value_with_none_first",
+            "union_value_with_none_inside_list",
             "item_in_union_with_none",
             "item_in_nested_union_with_none",
             "none_value_in_nested_union_with_none",
             "never_in_nested_union_with_none",
+            "none_value_in_union_with_none_inside_other_generic_form",
+            "none_type_written_in_filled_form",
             "none_given_twice_through_alias_inside_list",
             "repeat_once_filled_with_none",
             "nested_none_and_none_type_kept_separate",
