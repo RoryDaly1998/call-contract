@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal, Never, NoReturn
 import pytest
 from pydantic import BaseModel, PydanticSchemaGenerationError, ValidationError
 
+from call_contract.exceptions import ContractError
 from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 from call_contract.forms.read import get_forms
 from tests.helpers import (
@@ -1376,8 +1377,8 @@ class TestGetFormsErrors:
             "no_filled_request_form_in_request_form_itself",
         ],
     )
-    def test_raises_type_error_that_names_the_cause(self, request_class, message):
-        with pytest.raises(TypeError, match=message):
+    def test_raises_contract_error_that_names_the_cause(self, request_class, message):
+        with pytest.raises(ContractError, match=message):
             get_forms(request_class)
 
     @pytest.mark.doc_example

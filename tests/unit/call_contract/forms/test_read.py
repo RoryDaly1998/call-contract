@@ -5,6 +5,7 @@ from unittest.mock import ANY, call
 import pytest
 from pydantic import BaseModel, PydanticSchemaGenerationError
 
+from call_contract.exceptions import ContractError
 from call_contract.forms import RequestForm, SuccessForm
 from call_contract.forms.read import (
     _fill_generic_form,
@@ -143,8 +144,8 @@ class TestGetForms:
         assert parse_arg.call_args_list == [call(slot, {}) for slot in slots]
 
     def test_propagates_error_from_parse_arg(self, parse_arg):
-        parse_arg.side_effect = TypeError("left unfilled")
-        with pytest.raises(TypeError, match="left unfilled"):
+        parse_arg.side_effect = ContractError("left unfilled")
+        with pytest.raises(ContractError, match="left unfilled"):
             get_forms(build_request(RequestForm[FirstSuccess, FirstError]))
 
     @pytest.mark.doc_example
@@ -243,8 +244,8 @@ class TestGetForms:
         [(build_request(RequestForm), "Request"), (RequestForm, "RequestForm")],
         ids=["bare_request_form_subclass", "request_form_itself"],
     )
-    def test_raises_type_error_without_filled_request_form(self, request_class, name):
-        with pytest.raises(TypeError, match=f"^{name} must subclass RequestForm"):
+    def test_raises_contract_error_without_filled_request_form(self, request_class, name):
+        with pytest.raises(ContractError, match=f"^{name} must subclass RequestForm"):
             get_forms(request_class)
 
 
@@ -318,8 +319,8 @@ class TestFillGenericForm:
         ]
 
     def test_propagates_error_from_parse_arg(self, parse_arg):
-        parse_arg.side_effect = TypeError("left unfilled")
-        with pytest.raises(TypeError, match="left unfilled"):
+        parse_arg.side_effect = ContractError("left unfilled")
+        with pytest.raises(ContractError, match="left unfilled"):
             _fill_generic_form(GenericForm[T], {}, frozenset())
 
     @pytest.mark.doc_example
@@ -487,10 +488,12 @@ class TestParseAlias:
             "three_values_for_two_parameters",
         ],
     )
-    def test_raises_type_error_that_names_the_cause(self, parse_arg, entry, already_seen, message):
+    def test_raises_contract_error_that_names_the_cause(
+        self, parse_arg, entry, already_seen, message
+    ):
         """_parse_arg is set to fail too, which shows that the alias itself is checked first."""
-        parse_arg.side_effect = TypeError("left unfilled")
-        with pytest.raises(TypeError, match=message):
+        parse_arg.side_effect = ContractError("left unfilled")
+        with pytest.raises(ContractError, match=message):
             _parse_alias(entry, {}, already_seen)
 
     def test_returns_forms_when_other_type_alias_with_same_name_was_followed(self, parse_arg):
@@ -534,12 +537,12 @@ class TestParseAlias:
 
     @pytest.mark.parametrize(
         "parsed",
-        [[TypeError("left unfilled")], [(FirstError,), TypeError("left unfilled")]],
+        [[ContractError("left unfilled")], [(FirstError,), ContractError("left unfilled")]],
         ids=["value", "definition"],
     )
     def test_propagates_error_from_parse_arg(self, parse_arg, parsed):
         parse_arg.side_effect = parsed
-        with pytest.raises(TypeError, match="left unfilled"):
+        with pytest.raises(ContractError, match="left unfilled"):
             _parse_alias(OneParameterAlias[FirstError], {}, frozenset())
 
     @pytest.mark.doc_example
@@ -748,10 +751,10 @@ class TestParseArg:
             "unfilled_with_other_of_same_name_in_map",
         ],
     )
-    def test_raises_type_error_that_names_the_cause(
+    def test_raises_contract_error_that_names_the_cause(
         self, type_parameter, param_map, already_seen, message
     ):
-        with pytest.raises(TypeError, match=message):
+        with pytest.raises(ContractError, match=message):
             _parse_arg(type_parameter, param_map, already_seen)
 
     @pytest.mark.doc_example
@@ -853,12 +856,12 @@ class TestParseArg:
         self, unpack_union, fill_generic_form, entries
     ):
         unpack_union.side_effect = [entries]
-        with pytest.raises(TypeError, match="Type parameter T is left unfilled"):
+        with pytest.raises(ContractError, match="Type parameter T is left unfilled"):
             _parse_arg(object(), {})
 
     def test_propagates_error_from_parse_alias(self, parse_alias):
-        parse_alias.side_effect = TypeError("leads back to itself")
-        with pytest.raises(TypeError, match="leads back to itself"):
+        parse_alias.side_effect = ContractError("leads back to itself")
+        with pytest.raises(ContractError, match="leads back to itself"):
             _parse_arg(PlainAlias, {})
 
     @pytest.mark.doc_example
