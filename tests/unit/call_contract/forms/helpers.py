@@ -2,11 +2,9 @@ from typing import Never
 
 from pydantic import BaseModel
 
-from call_contract.forms import SuccessForm
 from tests.helpers import (
     FirstError,
     FirstSuccess,
-    GenericForm,
     OneParameterAlias,
     PlainAlias,
     TwoParameterAlias,
@@ -32,16 +30,6 @@ class SameNameTypeParameters[T, D](BaseModel):
 
 class OtherAliases:
     type PlainAlias = FirstError
-
-
-class ThreeParameterForm[A, B, C](SuccessForm):
-    first: A
-    second: B
-    third: C
-
-
-class NestedGenericForm[T](SuccessForm):
-    pages: list[GenericForm[T]]
 
 
 class SelfLoop[S = S]:

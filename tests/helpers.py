@@ -57,6 +57,12 @@ class TwoParameterForm[A, B](SuccessForm):
     second: B | None = None
 
 
+class ThreeParameterForm[A, B, C](SuccessForm):
+    first: A
+    second: B
+    third: C
+
+
 class OptionalFieldForm[T](SuccessForm):
     value: T | None = None
 

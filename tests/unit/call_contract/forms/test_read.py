@@ -36,6 +36,7 @@ from tests.helpers import (
     SharedError,
     SharedErrorRequestForm,
     ThirdError,
+    ThreeParameterForm,
     TwoParameterAlias,
     TwoParameterForm,
     TwoSharedErrorsRequestForm,
@@ -58,10 +59,8 @@ from tests.unit.call_contract.forms.helpers import (
     TWO_STEP_CHAIN_END,
     TWO_STEP_LOOP,
     D,
-    NestedGenericForm,
     OtherAliases,
     T,
-    ThreeParameterForm,
     U,
 )
 
@@ -98,9 +97,19 @@ class TestGetForms:
         assert parse_arg.call_args_list == [call(FirstSuccess, {}), call(FirstError, {})]
 
     @pytest.mark.doc_example
-    def test_does_not_call_parse_arg_for_bases_without_brackets(self, parse_arg, remove_repeats):
+    @pytest.mark.parametrize(
+        "request_class",
+        [
+            build_request(SharedErrorRequestForm),
+            build_request(build_request(build_request(SharedErrorRequestForm))),
+        ],
+        ids=["one_base", "several_bases"],
+    )
+    def test_does_not_call_parse_arg_for_bases_without_brackets(
+        self, parse_arg, remove_repeats, request_class
+    ):
         s, e = SharedErrorRequestForm.__pydantic_generic_metadata__["parameters"]
-        get_forms(build_request(SharedErrorRequestForm))
+        get_forms(request_class)
         assert parse_arg.call_args_list == [call(s, {}), call(e | SharedError, {})]
 
     @pytest.mark.doc_example
@@ -149,7 +158,7 @@ class TestGetForms:
         self, parse_arg, remove_repeats, success_forms, error_forms
     ):
         parse_arg.side_effect = [success_forms, error_forms]
-        get_forms(build_request(RequestForm[FirstSuccess, FirstError]))
+        get_forms(build_request(RequestForm[FirstSuccess | Never, FirstError | Never]))
         assert remove_repeats.call_args_list == [call(success_forms), call(error_forms)]
 
     def test_returns_remove_repeats_result_for_each_slot(self, parse_arg, remove_repeats):
@@ -369,7 +378,6 @@ class TestFillGenericForm:
                 [(FirstItem,)],
                 GenericForm[OneParameterAlias[FirstItem]],
             ),
-            (NestedGenericForm[T], [(FirstItem,)], NestedGenericForm[FirstItem]),
             (SelfContainingForm[T], [(FirstItem,)], SelfContainingForm[FirstItem]),
             (GenericModel[T], [(int,)], GenericModel[int]),
         ],
@@ -396,7 +404,6 @@ class TestFillGenericForm:
             "type_parameter_inside_generic_form",
             "type_parameter_inside_union",
             "type_parameter_inside_type_alias",
-            "nested",
             "form_that_contains_itself",
             "pydantic_model_that_is_not_a_form",
         ],
@@ -593,10 +600,11 @@ class TestParseAlias:
         [
             (PlainAlias, frozenset(), frozenset({PlainAlias})),
             (PlainAlias, frozenset({U}), frozenset({U, PlainAlias})),
+            (PlainAlias, frozenset({T, U}), frozenset({T, U, PlainAlias})),
             (OneParameterAlias[FirstError], frozenset(), frozenset({OneParameterAlias})),
             (OneParameterAlias[()], frozenset(), frozenset({OneParameterAlias})),
         ],
-        ids=["none_followed", "one_followed", "filled", "empty_brackets"],
+        ids=["none_followed", "one_followed", "two_followed", "filled", "empty_brackets"],
     )
     def test_calls_parse_arg_on_definition_with_type_alias_added_to_already_seen(
         self, parse_arg, entry, already_seen, expected
@@ -716,8 +724,12 @@ class TestParseArg:
 
     @pytest.mark.parametrize(
         ("already_seen", "expected"),
-        [(frozenset(), frozenset({D})), (frozenset({U}), frozenset({U, D}))],
-        ids=["none_followed", "one_followed"],
+        [
+            (frozenset(), frozenset({D})),
+            (frozenset({U}), frozenset({U, D})),
+            (frozenset({T, U}), frozenset({T, U, D})),
+        ],
+        ids=["none_followed", "one_followed", "two_followed"],
     )
     def test_calls_parse_arg_on_default_with_map_and_type_parameter_added_to_already_seen(
         self, recursion, already_seen, expected
@@ -944,14 +956,6 @@ class TestUnpackUnion:
         [
             (FirstSuccess | SecondSuccess, (FirstSuccess, SecondSuccess)),
             (SecondSuccess | FirstSuccess, (SecondSuccess, FirstSuccess)),
-            (
-                FirstSuccess | SecondSuccess | FirstError | SecondError,
-                (FirstSuccess, SecondSuccess, FirstError, SecondError),
-            ),
-            (
-                (FirstSuccess | SecondSuccess) | FirstError,
-                (FirstSuccess, SecondSuccess, FirstError),
-            ),
             (FirstError | Never, (FirstError,)),
             (FirstError | NoReturn, (FirstError,)),
             (FirstError | Never | NoReturn | SecondError, (FirstError, SecondError)),
@@ -971,8 +975,6 @@ class TestUnpackUnion:
         ids=[
             "two_forms",
             "two_forms_in_reverse",
-            "four_forms",
-            "nested_union",
             "with_never",
             "with_no_return",
             "with_never_and_no_return_between_forms",

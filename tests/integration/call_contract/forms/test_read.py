@@ -28,12 +28,14 @@ from tests.helpers import (
     SharedError,
     SharedErrorRequestForm,
     ThirdError,
+    ThreeParameterForm,
     TwoParameterAlias,
     TwoParameterForm,
     TwoSharedErrorsRequestForm,
     build_request,
 )
 from tests.integration.call_contract.forms.helpers import (
+    ALIAS_PARAMETER,
     LIST_PARAMETER,
     AddsSuccessRequestForm,
     AddsThirdErrorRequestForm,
@@ -44,6 +46,7 @@ from tests.integration.call_contract.forms.helpers import (
     AliasInFormRequestForm,
     AliasLoopDefaultRequestForm,
     AliasOfAlias,
+    AliasOfSameNameAlias,
     AliasRequestForm,
     AllDefaultsAlias,
     AllDefaultsRequestForm,
@@ -67,6 +70,7 @@ from tests.integration.call_contract.forms.helpers import (
     FormInsideItselfAlias,
     FormItemRequestForm,
     FormOrGenericFormRequestForm,
+    FourStepChainRequestForm,
     GenericErrorForm,
     GenericErrorFormRequestForm,
     GenericFormAlias,
@@ -108,6 +112,7 @@ from tests.integration.call_contract.forms.helpers import (
     SameNameAliases,
     SameNameParameterRequestForm,
     SameParameterTwiceRequestForm,
+    SecondStepLoopAlias,
     SelfContainingFormRequestForm,
     SelfLoopAlias,
     SelfLoopRequestForm,
@@ -117,6 +122,12 @@ from tests.integration.call_contract.forms.helpers import (
     SubclassForm,
     SuccessAndErrorForm,
     SwappedAlias,
+    ThirdStepLoopAlias,
+    ThreeParameterFormRequestForm,
+    ThreeStepLoopAlias,
+    ThreeStepLoopFromSecondRequestForm,
+    ThreeStepLoopFromThirdRequestForm,
+    ThreeStepLoopRequestForm,
     TooManyValuesLoopAlias,
     TwoParameterFormRequestForm,
     TwoStepLoopAlias,
@@ -155,6 +166,12 @@ class TestGetFormsPlainRequests:
                 ((SecondSuccess, FirstSuccess), (SecondError, FirstError)),
             ),
             (
+                build_request(
+                    RequestForm[FirstSuccess, FirstError | SecondError | ThirdError | SharedError]
+                ),
+                ((FirstSuccess,), (FirstError, SecondError, ThirdError, SharedError)),
+            ),
+            (
                 build_request(RequestForm[FirstSuccess, NoReturn]),
                 ((FirstSuccess,), ()),
             ),
@@ -177,6 +194,7 @@ class TestGetFormsPlainRequests:
             "success_and_error",
             "unions_in_both_slots",
             "same_unions_in_other_order",
+            "union_of_four_forms",
             "no_return_error_slot",
             "never_in_both_unions",
             "no_return_in_both_unions",
@@ -342,9 +360,14 @@ class TestGetFormsDefaults:
                 build_request(ChainedDefaultsRequestForm[FirstError, ThirdError]),
                 ((FirstSuccess,), (FirstError, ThirdError, SecondError)),
             ),
+            (build_request(FourStepChainRequestForm), ((FirstSuccess,), (FirstError,))),
             (build_request(GenericFormDefaultRequestForm), ((GenericForm[FirstItem],), ())),
             (
                 build_request(NoReturnDefaultRequestForm[FirstSuccess]),
+                ((FirstSuccess,), (SharedError,)),
+            ),
+            (
+                build_request(build_request(build_request(FixedSuccessRequestForm))),
                 ((FirstSuccess,), (SharedError,)),
             ),
             (build_request(UnrelatedParameterRequestForm[int]), ((FirstSuccess,), (SharedError,))),
@@ -368,8 +391,10 @@ class TestGetFormsDefaults:
             "default_naming_earlier_parameter",
             "earlier_parameter_filled",
             "both_parameters_filled",
+            "chain_of_four_defaults",
             "generic_form_default",
             "no_return_default",
+            "several_bases_without_brackets",
             "unrelated_parameter_in_map",
             "never_instead_of_default",
             "two_defaults_naming_same_parameter",
@@ -422,12 +447,20 @@ class TestGetFormsGenericForms:
                 ((GenericForm[FirstItem | SecondItem],), (SharedError,)),
             ),
             (
+                build_request(GenericFormRequestForm[FirstItem | SecondItem | int]),
+                ((GenericForm[FirstItem | SecondItem | int],), (SharedError,)),
+            ),
+            (
                 build_request(GenericFormRequestForm[FirstItem | Never]),
                 ((GenericForm[FirstItem],), (SharedError,)),
             ),
             (
                 build_request(TwoParameterFormRequestForm[FirstItem, SecondItem]),
                 ((TwoParameterForm[FirstItem, SecondItem],), ()),
+            ),
+            (
+                build_request(ThreeParameterFormRequestForm[FirstItem, SecondItem, int]),
+                ((ThreeParameterForm[FirstItem, SecondItem, int],), ()),
             ),
             (
                 build_request(PartlyFilledFormRequestForm[SecondItem]),
@@ -496,9 +529,11 @@ class TestGetFormsGenericForms:
         ],
         ids=[
             "one_item_shape",
-            "union_of_item_shapes",
+            "union_of_two_item_shapes",
+            "union_of_three_item_shapes",
             "never_in_item_union",
             "two_parameters",
+            "three_parameters",
             "partly_filled",
             "through_three_layers",
             "form_and_generic_form_in_one_slot",
@@ -595,10 +630,15 @@ class TestGetFormsNoneInGenericForms:
                 build_request(NestedNoneUnionRequestForm[Never]),
                 ((OptionalFieldForm[list[NoneType]],), ()),
             ),
+            (
+                build_request(ListItemRequestForm[TwoParameterAlias[None, None]]),
+                ((GenericForm[list[NoneType]],), ()),
+            ),
         ],
         ids=[
             "none_value",
             "never",
+            "none_given_twice_through_alias",
         ],
     )
     def test_returns_form_filled_with_none_type_where_none_is_nested(self, request_class, expected):
@@ -649,6 +689,13 @@ class TestGetFormsAliases:
                 ((FirstSuccess,), (ThirdError, FirstError, SecondError, SharedError)),
             ),
             (
+                build_request(RequestForm[FirstSuccess, AliasOfSameNameAlias]),
+                (
+                    (FirstSuccess,),
+                    (ThirdError, FirstError, SecondError, SharedError, SecondSharedError),
+                ),
+            ),
+            (
                 build_request(SharedErrorRequestForm[PlainAlias, ErrorAlias]),
                 ((FirstSuccess, SecondSuccess), (FirstError, SecondError, SharedError)),
             ),
@@ -676,6 +723,7 @@ class TestGetFormsAliases:
             "after_form_in_union",
             "inside_other_alias",
             "inside_other_alias_with_same_name",
+            "chain_of_four_aliases",
             "passed_to_request_base",
             "parameter_default",
             "alias_of_never",
@@ -740,8 +788,10 @@ class TestGetFormsAliasParameters:
                 ((FirstSuccess,), (FirstError, SharedError)),
             ),
             (
-                build_request(AliasRequestForm[FirstSuccess, FirstError]),
-                ((FirstSuccess,), (FirstError, SharedError)),
+                build_request(
+                    AliasRequestForm[FirstSuccess, FirstError | SecondError | ThirdError]
+                ),
+                ((FirstSuccess,), (FirstError, SecondError, ThirdError, SharedError)),
             ),
         ],
         ids=[
@@ -996,6 +1046,7 @@ class TestGetFormsErrors:
             ),
             (build_request(RequestForm[BareGenericFormAlias]), "T"),
             (build_request(UndeclaredParameterRequestForm[SecondError]), "E"),
+            (RequestForm[FirstSuccess, OneParameterAlias[FirstError] | ALIAS_PARAMETER], "A"),
         ],
         ids=[
             "bare_base",
@@ -1008,6 +1059,7 @@ class TestGetFormsErrors:
             "inside_value_of_alias",
             "alias_of_bare_generic_form",
             "alias_using_parameter_it_does_not_declare",
+            "alias_parameter_used_outside_its_alias",
         ],
     )
     def test_raises_unfilled_error_naming_type_parameter(self, request_class, name):
@@ -1016,26 +1068,32 @@ class TestGetFormsErrors:
 
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
-        "request_class",
+        ("request_class", "name"),
         [
-            build_request(SelfLoopRequestForm),
-            build_request(TwoStepLoopRequestForm),
-            build_request(LeadsIntoLoopRequestForm),
-            build_request(UnionLoopRequestForm),
-            build_request(GenericFormLoopRequestForm),
-            build_request(LoopThroughAliasRequestForm),
+            (build_request(SelfLoopRequestForm), "S"),
+            (build_request(TwoStepLoopRequestForm), "S"),
+            (build_request(ThreeStepLoopRequestForm), "A"),
+            (build_request(ThreeStepLoopFromSecondRequestForm), "B"),
+            (build_request(ThreeStepLoopFromThirdRequestForm), "C"),
+            (build_request(LeadsIntoLoopRequestForm), "P"),
+            (build_request(UnionLoopRequestForm), "S"),
+            (build_request(GenericFormLoopRequestForm), "S"),
+            (build_request(LoopThroughAliasRequestForm), "S"),
         ],
         ids=[
             "self",
             "two_steps",
+            "three_steps_from_first",
+            "three_steps_from_second",
+            "three_steps_from_third",
             "into_loop_of_other_parameter",
             "through_union",
             "through_generic_form",
             "through_alias",
         ],
     )
-    def test_raises_loop_error_for_default_loop(self, request_class):
-        with pytest.raises(TypeError, match="default of type parameter . leads back to itself"):
+    def test_raises_loop_error_naming_type_parameter(self, request_class, name):
+        with pytest.raises(TypeError, match=f"type parameter {name} leads back to itself"):
             get_forms(request_class)
 
     @pytest.mark.doc_example
@@ -1044,6 +1102,9 @@ class TestGetFormsErrors:
         [
             (build_request(RequestForm[FirstSuccess, SelfLoopAlias]), "SelfLoopAlias"),
             (build_request(RequestForm[FirstSuccess, TwoStepLoopAlias]), "TwoStepLoopAlias"),
+            (build_request(RequestForm[FirstSuccess, ThreeStepLoopAlias]), "ThreeStepLoopAlias"),
+            (build_request(RequestForm[FirstSuccess, SecondStepLoopAlias]), "SecondStepLoopAlias"),
+            (build_request(RequestForm[FirstSuccess, ThirdStepLoopAlias]), "ThirdStepLoopAlias"),
             (
                 build_request(RequestForm[FirstSuccess, GrowingLoopAlias[ThirdError]]),
                 "GrowingLoopAlias",
@@ -1062,6 +1123,9 @@ class TestGetFormsErrors:
         ids=[
             "self",
             "two_steps",
+            "three_steps_from_first",
+            "three_steps_from_second",
+            "three_steps_from_third",
             "values_that_change_each_time",
             "through_own_default",
             "inside_value_of_alias",
