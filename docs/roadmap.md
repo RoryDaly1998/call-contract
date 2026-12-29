@@ -1,6 +1,6 @@
 # call-contract implementation roadmap
 
-**Status:** step 2 in progress. **Last updated:** 2026-12-18.
+**Status:** step 2 in progress. **Last updated:** 2026-12-29.
 
 The order to build v0 in, and roughly how each part works. [design.md](design.md) is the source of truth for the detail, and every § number here refers to it. Edge cases are left out on purpose: they are worked through when each step is built.
 
@@ -16,9 +16,10 @@ The order to build v0 in, and roughly how each part works. [design.md](design.md
 | 4 | Everything a response can match | `markers.py`, `matching.py` | Every response example in §6 matches the right form |
 | 5 | Default error forms and unexpected responses | `default_errors.py`, `exceptions.py` | Every response ends in a form or a clear exception |
 | 6 | Definition checks | `contract.py` | Every broken contract in §10.1 fails at import |
-| 7 | Release preparation | All | The examples in the docs run, and v0 can be published |
+| 7 | Type checking | None | Every public type works in pyright, mypy and ty |
+| 8 | Release preparation | All | The examples in the docs run, and v0 can be published |
 
-Every step includes its own unit tests, and type tests for anything that changes a public type.
+Every step includes its own unit tests. The full type tests wait for step 7, once the public types have settled. The return types of `call` and `try_call` are the exception: they are checked in step 2 and again in step 5, because a problem there would change the design.
 
 ## 2. Steps
 
@@ -69,7 +70,13 @@ The target is a contract with a JSON body, one success form and one error form, 
 - **They come after the features they check.** Most depend on markers, encodings and forms that exist only after steps 3 to 5.
 - **Start with the mistakes people will make most:** a missing setting, a class that is not a form, and URL placeholders that do not match the path fields. Then add the rest of §10.1.
 
-### Step 7: Release preparation
+### Step 7: Type checking
+
+- **Check every public type in pyright, mypy and ty (§11).** Steps 2 and 5 check only the return types of `call` and `try_call` on simple contracts. This step covers the rest: every way of listing forms (§4), such as unions, type aliases, request bases and generic forms, and the markers and settings used to write a contract.
+- **Use `assert_type` to confirm what each checker infers.** Running the code cannot show this, because Python ignores type hints at run time.
+- **Check what design.md says about type checkers.** It records several cases that a checker accepts or rejects, each checked by hand on one version. Turn these into tests, so that a change in a later version is noticed.
+
+### Step 8: Release preparation
 
 - **Run the documentation's examples.** Turn the main examples in design.md into tests, so that the docs and the code agree.
 - **Try it on real APIs.** Write contracts for a few, such as Slack and a GraphQL API, to find anything awkward before others depend on it.

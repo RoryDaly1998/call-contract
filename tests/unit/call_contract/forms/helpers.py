@@ -23,19 +23,41 @@ class TypeParameters[
     pass
 
 
-class SameNameTypeParameters[T, D](BaseModel):
-    pass
+T, U, D, ERROR_DEFAULT, NEVER_DEFAULT, NONE_DEFAULT, ALIAS_DEFAULT = (
+    TypeParameters.__pydantic_generic_metadata__["parameters"]
+)
+
+
+### HELPERS FOR TestGetForms ###
+
+
+SUCCESS_PARAMETER, ERROR_PARAMETER = SharedErrorRequestForm.__pydantic_generic_metadata__[
+    "parameters"
+]
+
+
+### HELPERS FOR TestParseAlias ###
 
 
 class OtherAliases:
     type PlainAlias = FirstError
 
 
+FIRST_ALIAS_PARAMETER, SECOND_ALIAS_PARAMETER = TwoParameterAlias.__type_params__
+
+
+### HELPERS FOR TestParseArg ###
+
+
+class SameNameTypeParameters[T, D](BaseModel):
+    pass
+
+
 class SelfLoop[S = S]:
     pass
 
 
-class TwoStepLoop[A = B, B = A]:
+class ThreeStepChain[A = FirstSuccess, B = A, C = B]:
     pass
 
 
@@ -47,20 +69,13 @@ class TwoStepChain[A = FirstSuccess, B = A]:
     pass
 
 
-class ThreeStepChain[A = FirstSuccess, B = A, C = B]:
+class TwoStepLoop[A = B, B = A]:
     pass
 
 
-FIRST_ALIAS_PARAMETER, SECOND_ALIAS_PARAMETER = TwoParameterAlias.__type_params__
+OTHER_T, OTHER_D = SameNameTypeParameters.__pydantic_generic_metadata__["parameters"]
 SELF_LOOP = SelfLoop.__type_params__[0]
-TWO_STEP_LOOP = TwoStepLoop.__type_params__[0]
+THREE_STEP_CHAIN_END = ThreeStepChain.__type_params__[2]
 THREE_STEP_LOOP = ThreeStepLoop.__type_params__[0]
 TWO_STEP_CHAIN_END = TwoStepChain.__type_params__[1]
-THREE_STEP_CHAIN_END = ThreeStepChain.__type_params__[2]
-T, U, D, ERROR_DEFAULT, NEVER_DEFAULT, NONE_DEFAULT, ALIAS_DEFAULT = (
-    TypeParameters.__pydantic_generic_metadata__["parameters"]
-)
-OTHER_T, OTHER_D = SameNameTypeParameters.__pydantic_generic_metadata__["parameters"]
-SUCCESS_PARAMETER, ERROR_PARAMETER = SharedErrorRequestForm.__pydantic_generic_metadata__[
-    "parameters"
-]
+TWO_STEP_LOOP = TwoStepLoop.__type_params__[0]
