@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Never, NoReturn
+from typing import TYPE_CHECKING, Annotated, Never, NoReturn
 
 from pydantic import BaseModel
 
@@ -116,7 +116,7 @@ class UnionDefaultRequestForm[S: SuccessForm, E: ErrorForm = FirstError | Second
 
 class AllDefaultsRequestForm[
     S: SuccessForm = FirstSuccess,
-    E: ErrorForm = FirstError | SecondError,
+    E: ErrorForm = SecondError | FirstError | ThirdError,
 ](RequestForm[S, E]):
     pass
 
@@ -128,7 +128,7 @@ class ChainedDefaultsRequestForm[E1: ErrorForm = FirstError, E2: ErrorForm = E1]
 
 
 class FourStepChainRequestForm[
-    E1: ErrorForm = FirstError,
+    E1: ErrorForm = FirstError | SecondError,
     E2: ErrorForm = E1,
     E3: ErrorForm = E2,
     E4: ErrorForm = E3,
@@ -136,7 +136,28 @@ class FourStepChainRequestForm[
     pass
 
 
-class GenericFormDefaultRequestForm[S: SuccessForm = GenericForm[FirstItem]](RequestForm[S]):
+class GenericFormDefaultRequestForm[
+    T = FirstItem,
+    S: SuccessForm = GenericForm[T] | SecondSuccess,
+](RequestForm[S]):
+    pass
+
+
+class NoneDefaultRequestForm[T = None](RequestForm[OptionalFieldForm[T]]):
+    pass
+
+
+class NeverInDefaultRequestForm[E: ErrorForm = FirstError | Never](RequestForm[FirstSuccess, E]):
+    pass
+
+
+class StringDefaultRequestForm[S: SuccessForm = "FirstSuccess"](RequestForm[S]):
+    pass
+
+
+class UnhashableDefaultRequestForm[E: ErrorForm = Annotated[FirstError, {"x": 1}]](
+    RequestForm[FirstSuccess, E]
+):
     pass
 
 
@@ -151,6 +172,10 @@ class UnrelatedParameterRequestForm[X, E: ErrorForm = Never](FixedSuccessRequest
 
 
 class SelfLoopRequestForm[S: SuccessForm = S](RequestForm[S]):
+    pass
+
+
+class UnusedLoopRequestForm[S: SuccessForm = FirstSuccess, X = X](RequestForm[S]):
     pass
 
 
@@ -437,6 +462,13 @@ class UndeclaredParameterRequestForm[E: ErrorForm](
     RequestForm[FirstSuccess, UndeclaredParameterAlias]
 ):
     pass
+
+
+def define_request_form_with_looping_field():
+    class LoopingFieldRequestForm[X = X](RequestForm[FirstSuccess]):
+        body: X
+
+    return LoopingFieldRequestForm
 
 
 (ALIAS_PARAMETER,) = OneParameterAlias.__type_params__
