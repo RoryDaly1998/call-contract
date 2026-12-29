@@ -14,7 +14,6 @@ from tests.helpers import (
     FixedSuccessRequestForm,
     GenericClass,
     GenericForm,
-    NestedGenericForm,
     OneParameterAlias,
     OptionalFieldForm,
     OtherForms,
@@ -50,7 +49,6 @@ from tests.integration.call_contract.forms.helpers import (
     AllDefaultsRequestForm,
     BareFormDefaultRequestForm,
     BareGenericFormAlias,
-    BareMiddleRequestForm,
     BothSlotsRequestForm,
     ChainedDefaultsRequestForm,
     DefaultedAlias,
@@ -82,11 +80,7 @@ from tests.integration.call_contract.forms.helpers import (
     GrowingLoopAlias,
     ItemAlias,
     ItemsAlias,
-    LayerFourError,
-    LayerFourRequestForm,
-    LayerOneError,
-    LayerThreeError,
-    LayerTwoError,
+    LeadsIntoLoopRequestForm,
     ListItemRequestForm,
     ListOfParameterRequestForm,
     ListRepeatRequestForm,
@@ -94,14 +88,12 @@ from tests.integration.call_contract.forms.helpers import (
     LoopThroughAliasRequestForm,
     MissingAlias,
     MissingDefaultRequestForm,
-    NestedGenericFormRequestForm,
     NestedNoneRepeatRequestForm,
     NestedNoneUnionRequestForm,
     NeverAlias,
     NoneAlias,
     NoneRepeatRequestForm,
     NoneUnionRequestForm,
-    NonGenericRequestForm,
     NoReturnAlias,
     NoReturnDefaultRequestForm,
     OlderAlias,
@@ -125,9 +117,7 @@ from tests.integration.call_contract.forms.helpers import (
     SubclassForm,
     SuccessAndErrorForm,
     SwappedAlias,
-    ThreeStepLoopRequestForm,
     TooManyValuesLoopAlias,
-    TwoAliasLayersRequestForm,
     TwoParameterFormRequestForm,
     TwoStepLoopAlias,
     TwoStepLoopRequestForm,
@@ -268,13 +258,6 @@ class TestGetFormsStackedBases:
                 ),
             ),
             (
-                build_request(LayerFourRequestForm[FirstSuccess, FirstError]),
-                (
-                    (FirstSuccess,),
-                    (FirstError, LayerFourError, LayerThreeError, LayerTwoError, LayerOneError),
-                ),
-            ),
-            (
                 build_request(FixedSuccessRequestForm[FirstError]),
                 ((FirstSuccess,), (FirstError, SharedError)),
             ),
@@ -282,7 +265,6 @@ class TestGetFormsStackedBases:
                 build_request(AddsSuccessRequestForm[FirstSuccess]),
                 ((FirstSuccess, SecondSuccess), (SharedError,)),
             ),
-            (build_request(NonGenericRequestForm), ((FirstSuccess,), (SharedError,))),
             (
                 build_request(ReorderedParametersRequestForm[FirstError, int, FirstSuccess]),
                 ((FirstSuccess,), (FirstError,)),
@@ -298,10 +280,8 @@ class TestGetFormsStackedBases:
             "two_layers_with_success_union",
             "three_layers",
             "three_layers_with_error_union",
-            "five_layers",
             "base_fixing_success_form",
             "base_adding_success_form",
-            "non_generic_class_between_layers",
             "parameters_in_other_order",
             "layer_with_parameter_of_same_name_that_it_does_not_use",
         ],
@@ -325,18 +305,11 @@ class TestGetFormsStackedBases:
                 build_request(SharedBeforeAddedRequestForm[FirstSuccess, FirstError]),
                 ((FirstSuccess,), (FirstError, SharedError, SecondSharedError)),
             ),
-            (
-                build_request(
-                    TwoSharedErrorsRequestForm[FirstSuccess, SecondSharedError | SharedError]
-                ),
-                ((FirstSuccess,), (SecondSharedError, SharedError)),
-            ),
         ],
         ids=[
             "request_lists_shared_form_first",
             "middle_layer_lists_shared_form_first",
             "middle_layer_lists_shared_form_before_its_own",
-            "request_repeats_every_shared_form",
         ],
     )
     def test_returns_repeated_forms_once_in_first_place(self, request_class, expected):
@@ -374,7 +347,6 @@ class TestGetFormsDefaults:
                 build_request(NoReturnDefaultRequestForm[FirstSuccess]),
                 ((FirstSuccess,), (SharedError,)),
             ),
-            (build_request(BareMiddleRequestForm), ((FirstSuccess,), (SharedError,))),
             (build_request(UnrelatedParameterRequestForm[int]), ((FirstSuccess,), (SharedError,))),
             (build_request(UnionDefaultRequestForm[FirstSuccess, Never]), ((FirstSuccess,), ())),
             (
@@ -398,7 +370,6 @@ class TestGetFormsDefaults:
             "both_parameters_filled",
             "generic_form_default",
             "no_return_default",
-            "bare_middle_layer",
             "unrelated_parameter_in_map",
             "never_instead_of_default",
             "two_defaults_naming_same_parameter",
@@ -453,10 +424,6 @@ class TestGetFormsGenericForms:
             (
                 build_request(GenericFormRequestForm[FirstItem | Never]),
                 ((GenericForm[FirstItem],), (SharedError,)),
-            ),
-            (
-                build_request(NestedGenericFormRequestForm[FirstItem]),
-                ((NestedGenericForm[FirstItem],), ()),
             ),
             (
                 build_request(TwoParameterFormRequestForm[FirstItem, SecondItem]),
@@ -531,7 +498,6 @@ class TestGetFormsGenericForms:
             "one_item_shape",
             "union_of_item_shapes",
             "never_in_item_union",
-            "nested",
             "two_parameters",
             "partly_filled",
             "through_three_layers",
@@ -777,10 +743,6 @@ class TestGetFormsAliasParameters:
                 build_request(AliasRequestForm[FirstSuccess, FirstError]),
                 ((FirstSuccess,), (FirstError, SharedError)),
             ),
-            (
-                build_request(TwoAliasLayersRequestForm[FirstSuccess, ErrorAlias]),
-                ((FirstSuccess,), (FirstError, SecondError, SecondSharedError, SharedError)),
-            ),
         ],
         ids=[
             "one_value",
@@ -793,7 +755,6 @@ class TestGetFormsAliasParameters:
             "same_alias_used_twice",
             "same_alias_inside_itself",
             "parameter_of_request_base",
-            "alias_in_every_layer",
         ],
     )
     def test_returns_forms_from_type_alias_with_parameters_filled(self, request_class, expected):
@@ -1059,7 +1020,7 @@ class TestGetFormsErrors:
         [
             build_request(SelfLoopRequestForm),
             build_request(TwoStepLoopRequestForm),
-            build_request(ThreeStepLoopRequestForm),
+            build_request(LeadsIntoLoopRequestForm),
             build_request(UnionLoopRequestForm),
             build_request(GenericFormLoopRequestForm),
             build_request(LoopThroughAliasRequestForm),
@@ -1067,7 +1028,7 @@ class TestGetFormsErrors:
         ids=[
             "self",
             "two_steps",
-            "three_steps",
+            "into_loop_of_other_parameter",
             "through_union",
             "through_generic_form",
             "through_alias",

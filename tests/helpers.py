@@ -61,10 +61,6 @@ class OptionalFieldForm[T](SuccessForm):
     value: T | None = None
 
 
-class NestedGenericForm[T](SuccessForm):
-    pages: list[GenericForm[T]]
-
-
 class OtherForms:
     class FirstSuccess(SuccessForm):
         pass

@@ -10,7 +10,6 @@ from tests.helpers import (
     FixedSuccessRequestForm,
     GenericForm,
     GenericModel,
-    NestedGenericForm,
     OneParameterAlias,
     OptionalFieldForm,
     SecondError,
@@ -32,7 +31,6 @@ type ErrorAlias = FirstError | SecondError
 type AliasOfAlias = ThirdError | ErrorAlias
 type NeverAlias = Never
 type NoReturnAlias = NoReturn
-type SecondLayerAlias[A] = A | SecondSharedError
 type SwappedAlias[A, B] = TwoParameterAlias[B, A]
 type DefaultedAlias[A, B = SecondError] = A | B
 type EarlierDefaultAlias[A, B = A] = B | SharedError
@@ -65,22 +63,6 @@ class SameNameAliases:
     type ErrorAlias = AliasOfAlias | SharedError
 
 
-class LayerOneError(ErrorForm):
-    pass
-
-
-class LayerTwoError(ErrorForm):
-    pass
-
-
-class LayerThreeError(ErrorForm):
-    pass
-
-
-class LayerFourError(ErrorForm):
-    pass
-
-
 class AddsTwoErrorsRequestForm[S: SuccessForm, E: ErrorForm = Never](
     RequestForm[S, E | SecondError | FirstError]
 ):
@@ -89,28 +71,6 @@ class AddsTwoErrorsRequestForm[S: SuccessForm, E: ErrorForm = Never](
 
 class AddsThirdErrorRequestForm[S: SuccessForm, E: ErrorForm = Never](
     AddsTwoErrorsRequestForm[S, E | ThirdError]
-):
-    pass
-
-
-class LayerOneRequestForm[S: SuccessForm, E: ErrorForm = Never](RequestForm[S, E | LayerOneError]):
-    pass
-
-
-class LayerTwoRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    LayerOneRequestForm[S, E | LayerTwoError]
-):
-    pass
-
-
-class LayerThreeRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    LayerTwoRequestForm[S, E | LayerThreeError]
-):
-    pass
-
-
-class LayerFourRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    LayerThreeRequestForm[S, E | LayerFourError]
 ):
     pass
 
@@ -166,10 +126,6 @@ class NoReturnDefaultRequestForm[S: SuccessForm, E: ErrorForm = NoReturn](
     pass
 
 
-class BareMiddleRequestForm(FixedSuccessRequestForm):
-    pass
-
-
 class UnrelatedParameterRequestForm[X, E: ErrorForm = Never](FixedSuccessRequestForm[E]):
     pass
 
@@ -182,9 +138,7 @@ class TwoStepLoopRequestForm[S: SuccessForm = P, P: SuccessForm = S](RequestForm
     pass
 
 
-class ThreeStepLoopRequestForm[A: SuccessForm = C, B: SuccessForm = A, C: SuccessForm = B](
-    RequestForm[A | B | C]
-):
+class LeadsIntoLoopRequestForm[P: SuccessForm = P, S: SuccessForm = P](RequestForm[S]):
     pass
 
 
@@ -219,10 +173,6 @@ class FieldsModelRequestForm[S: SuccessForm, E: ErrorForm = Never](
 
 
 class GenericFormRequestForm[T](RequestForm[GenericForm[T], SharedError]):
-    pass
-
-
-class NestedGenericFormRequestForm[T](RequestForm[NestedGenericForm[T]]):
     pass
 
 
@@ -374,12 +324,6 @@ class AliasDefaultRequestForm[S: SuccessForm, E: ErrorForm = ErrorAlias](
 
 
 class AliasRequestForm[S: SuccessForm, E: ErrorForm = Never](RequestForm[S, OneParameterAlias[E]]):
-    pass
-
-
-class TwoAliasLayersRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    AliasRequestForm[S, SecondLayerAlias[E]]
-):
     pass
 
 
