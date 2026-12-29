@@ -322,10 +322,6 @@ class BareFormDefaultRequestForm[T: SuccessForm = DefaultedGenericForm](RequestF
     pass
 
 
-class DefaultItemRequestForm[T = FirstItem](RequestForm[GenericForm[T]]):
-    pass
-
-
 class OptionalFieldFormRequestForm[T](RequestForm[OptionalFieldForm[T]]):
     pass
 

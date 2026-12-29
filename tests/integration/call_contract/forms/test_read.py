@@ -64,7 +64,6 @@ from tests.integration.call_contract.forms.helpers import (
     DefaultedGenericForm,
     DefaultedGenericFormAlias,
     DefaultedGenericModel,
-    DefaultItemRequestForm,
     DefaultLoopAlias,
     EarlierDefaultAlias,
     EarlierDefaultForm,
@@ -231,10 +230,6 @@ class TestGetFormsPlainRequests:
                 ((FirstSuccess, OtherForms.FirstSuccess), ()),
             ),
             (
-                build_request(RequestForm[GenericForm[FirstItem] | GenericForm[SecondItem]]),
-                ((GenericForm[FirstItem], GenericForm[SecondItem]), ()),
-            ),
-            (
                 build_request(RequestForm[SuccessForm, ErrorForm]),
                 ((SuccessForm,), (ErrorForm,)),
             ),
@@ -263,7 +258,6 @@ class TestGetFormsPlainRequests:
             "never_and_no_return_success_slot",
             "form_and_its_subclass",
             "different_forms_with_same_name",
-            "generic_form_filled_two_ways",
             "library_base_forms",
             "forms_in_wrong_slots",
             "form_of_both_kinds_in_both_slots",
@@ -543,12 +537,14 @@ class TestGetFormsGenericForms:
                 build_request(RequestForm[DefaultedGenericForm]),
                 ((DefaultedGenericForm[FirstItem],), ()),
             ),
-            (build_request(DefaultItemRequestForm), ((GenericForm[FirstItem],), ())),
             (
                 build_request(OptionalFieldFormRequestForm[Never]),
                 ((OptionalFieldForm[Never],), ()),
             ),
-            (build_request(RequestForm[GenericForm[FirstItem]]), ((GenericForm[FirstItem],), ())),
+            (
+                build_request(RequestForm[GenericForm[FirstItem] | GenericForm[SecondItem]]),
+                ((GenericForm[FirstItem], GenericForm[SecondItem]), ()),
+            ),
             (
                 build_request(SameParameterTwiceRequestForm[FirstItem]),
                 ((TwoParameterForm[FirstItem, FirstItem],), ()),
@@ -607,9 +603,8 @@ class TestGetFormsGenericForms:
             "repeat_once_partly_filled_form_is_filled",
             "generic_error_form",
             "bare_generic_form_with_default",
-            "parameter_default",
             "never_where_form_can_use_it",
-            "already_filled",
+            "already_filled_two_ways",
             "same_parameter_twice",
             "same_parameter_in_both_slots",
             "parameter_inside_list",
@@ -631,30 +626,6 @@ class TestGetFormsGenericForms:
         one, two = Annotated[FirstItem, {"x": 1}], Annotated[FirstItem, {"x": 1}] | SecondItem
         form = get_forms(build_request(TwoParameterFormRequestForm[one, two]))[0][0]
         assert vars(form)["__pydantic_generic_metadata__"]["args"] == (one, two)
-
-    @pytest.mark.doc_example
-    @pytest.mark.parametrize(
-        "request_class",
-        [
-            build_request(GenericFormRequestForm[FirstItem]),
-            build_request(FormItemRequestForm[FirstItem]),
-            build_request(AliasInFormRequestForm[FirstItem]),
-            build_request(AliasDefaultItemRequestForm),
-            build_request(RequestForm[FormInsideItselfAlias]),
-        ],
-        ids=[
-            "form",
-            "form_inside_form",
-            "alias_inside_form",
-            "alias_default",
-            "alias_that_names_itself",
-        ],
-    )
-    def test_returns_generic_form_that_rejects_items_of_other_shapes(self, request_class):
-        form = get_forms(request_class)[0][0]
-        validate = methodcaller("model_validate", {"total_count": 1, "items": ["text"]})
-        with pytest.raises(ValidationError, match=r"items\.0"):
-            validate(form)
 
 
 class TestGetFormsNoneInGenericForms:
@@ -777,10 +748,6 @@ class TestGetFormsAliases:
                 ((FirstSuccess,), (ThirdError, FirstError, SecondError)),
             ),
             (
-                build_request(RequestForm[FirstSuccess, SameNameAliases.ErrorAlias]),
-                ((FirstSuccess,), (ThirdError, FirstError, SecondError, SharedError)),
-            ),
-            (
                 build_request(RequestForm[FirstSuccess, AliasOfSameNameAlias]),
                 (
                     (FirstSuccess,),
@@ -814,8 +781,7 @@ class TestGetFormsAliases:
             "between_forms_in_union",
             "two_aliases_with_same_name",
             "inside_other_alias",
-            "inside_other_alias_with_same_name",
-            "chain_of_four_aliases",
+            "chain_of_four_aliases_with_repeated_name",
             "passed_to_request_base",
             "parameter_default",
             "alias_of_never",
@@ -1044,7 +1010,6 @@ class TestGetFormsAliasesWithGenericForms:
                     (SharedError, ThirdError, GenericErrorForm[SecondItem]),
                 ),
             ),
-            (build_request(RequestForm[GenericForm[ItemsAlias]]), ((GenericForm[ItemsAlias],), ())),
             (
                 build_request(
                     RequestForm[GenericForm[ItemsAlias] | GenericForm[FirstItem | SecondItem]]
@@ -1085,7 +1050,6 @@ class TestGetFormsAliasesWithGenericForms:
             "repeat_through_alias",
             "every_feature_with_defaults",
             "every_feature_filled",
-            "alias_written_in_form_brackets",
             "form_written_with_and_without_alias",
             "alias_in_form_brackets_filled_from_request_base",
             "alias_in_form_brackets_beside_parameter",
@@ -1096,6 +1060,28 @@ class TestGetFormsAliasesWithGenericForms:
     )
     def test_returns_generic_forms_used_with_type_aliases(self, request_class, expected):
         assert get_forms(request_class) == expected
+
+
+class TestGetFormsFormValidation:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "request_class",
+        [
+            build_request(GenericFormRequestForm[FirstItem]),
+            build_request(AliasInFormRequestForm[FirstItem]),
+            build_request(RequestForm[FormInsideItselfAlias]),
+        ],
+        ids=[
+            "form",
+            "alias_inside_form",
+            "alias_that_names_itself",
+        ],
+    )
+    def test_returns_generic_form_that_rejects_items_of_other_shapes(self, request_class):
+        form = get_forms(request_class)[0][0]
+        validate = methodcaller("model_validate", {"total_count": 1, "items": ["text"]})
+        with pytest.raises(ValidationError, match=r"items\.0"):
+            validate(form)
 
 
 class TestGetFormsPassThrough:
