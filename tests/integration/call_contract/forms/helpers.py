@@ -42,10 +42,12 @@ type UnhashableAlias = list[Annotated[FirstError, {"x": 1}]]
 type NoReturnAlias = NoReturn
 type SwappedAlias[A, B] = TwoParameterAlias[B, A]
 type DefaultedAlias[A, B = SecondError] = A | B
-type EarlierDefaultAlias[A, B = A] = B | SharedError
+type EarlierDefaultAlias[A, B = OneParameterAlias[A]] = B | ThirdError
+type NeverDefaultAlias[A = Never] = A | SharedError
 type AllDefaultsAlias[A = FirstError] = A | SharedError
 type UnusedParameterAlias[A] = FirstError
-type OuterAlias[A] = OneParameterAlias[A] | ThirdError
+type OuterAlias[A] = TwoParameterAlias[A, SecondError] | ThirdError
+type ThreeParameterAlias[A, B, C] = SharedError | C | A | B | SecondSharedError
 type ItemsAlias = FirstItem | SecondItem
 type ItemAlias[I] = I | SecondItem
 type NoneAlias[I] = I | None
@@ -193,22 +195,6 @@ class TwoStepLoopRequestForm[S: SuccessForm = P, P: SuccessForm = S](RequestForm
 class ThreeStepLoopRequestForm[A: SuccessForm = C, B: SuccessForm = A, C: SuccessForm = B](
     RequestForm[A | B | C]
 ):
-    pass
-
-
-class ThreeStepLoopFromSecondRequestForm[
-    A: SuccessForm = C,
-    B: SuccessForm = A,
-    C: SuccessForm = B,
-](RequestForm[B]):
-    pass
-
-
-class ThreeStepLoopFromThirdRequestForm[
-    A: SuccessForm = C,
-    B: SuccessForm = A,
-    C: SuccessForm = B,
-](RequestForm[C]):
     pass
 
 
@@ -522,4 +508,7 @@ def define_request_form_with_looping_field():
 
 (ALIAS_PARAMETER,) = OneParameterAlias.__type_params__
 (LIST_PARAMETER,) = ListOfParameterRequestForm.__pydantic_generic_metadata__["parameters"]
+FIRST_LOOP_PARAMETER, SECOND_LOOP_PARAMETER, THIRD_LOOP_PARAMETER = (
+    ThreeStepLoopRequestForm.__pydantic_generic_metadata__["parameters"]
+)
 (UNDECLARED_PARAMETER,) = UndeclaredParameterRequestForm.__pydantic_generic_metadata__["parameters"]
