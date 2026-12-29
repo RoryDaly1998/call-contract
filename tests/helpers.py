@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 
+type AllDefaultsAlias[A = FirstError] = A | SharedError
 type OneParameterAlias[A] = A | SharedError
 type PlainAlias = FirstSuccess | SecondSuccess
 type TwoParameterAlias[A, B] = A | B

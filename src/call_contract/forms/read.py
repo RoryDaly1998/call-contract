@@ -225,8 +225,9 @@ def _parse_arg(
 def _remove_repeats(forms: tuple[object, ...]) -> tuple[object, ...]:
     """Return the forms with each repeat removed, keeping the first place of each.
 
-    Forms are compared with ==, not by hash, so a value that cannot be hashed, such as
-    Annotated[Ok, {"x": 1}], is kept for Contract to reject rather than raising here.
+    Forms count as repeats if they are the same object or equal with ==. They are never compared
+    by hash, so a value that cannot be hashed, such as Annotated[Ok, {"x": 1}], is kept for
+    Contract to reject rather than raising here.
     """
     unique_forms: list[object] = []
 

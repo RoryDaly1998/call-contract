@@ -1,5 +1,6 @@
+from math import nan
 from types import NoneType
-from typing import Annotated, Any, Literal, Never, NoReturn, TypeAliasType, TypeVar
+from typing import Annotated, Any, Literal, Never, NoReturn, TypeAliasType, TypeVar, get_args
 from unittest.mock import ANY, call
 
 import pytest
@@ -17,6 +18,7 @@ from call_contract.forms.read import (
 )
 from tests.helpers import (
     ALIAS_PARAMETER,
+    AllDefaultsAlias,
     FirstError,
     FirstItem,
     FirstSuccess,
@@ -46,6 +48,7 @@ from tests.helpers import (
 )
 from tests.unit.call_contract.forms.helpers import (
     ALIAS_DEFAULT,
+    DEFAULT_ALIAS_PARAMETER,
     ERROR_DEFAULT,
     ERROR_PARAMETER,
     FIRST_ALIAS_PARAMETER,
@@ -64,6 +67,7 @@ from tests.unit.call_contract.forms.helpers import (
     OtherAliases,
     T,
     U,
+    fill_alias,
 )
 
 pytestmark = pytest.mark.unit
@@ -450,6 +454,12 @@ class TestFillGenericForm:
 
 
 class TestParseAlias:
+    @pytest.fixture
+    def undefined_alias(self, mocker):
+        alias = mocker.Mock(spec=TypeAliasType, __name__="UndefinedAlias", __type_params__=())
+        type(alias).__value__ = mocker.PropertyMock(side_effect=NameError("Missing"))
+        return alias
+
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("entry", "already_seen", "message"),
@@ -470,6 +480,11 @@ class TestParseAlias:
                 "type alias OneParameterAlias leads back to itself",
             ),
             (
+                fill_alias(PlainAlias, FirstError),
+                frozenset(),
+                "PlainAlias was given 1 .* but takes at most 0",
+            ),
+            (
                 OneParameterAlias[FirstError, SecondError],
                 frozenset(),
                 "OneParameterAlias was given 2 values in square brackets, but takes at most 1",
@@ -484,6 +499,7 @@ class TestParseAlias:
             "already_followed",
             "filled_and_already_followed",
             "already_followed_with_too_many_values",
+            "one_value_for_no_parameters",
             "two_values_for_one_parameter",
             "three_values_for_two_parameters",
         ],
@@ -502,6 +518,13 @@ class TestParseAlias:
         assert _parse_alias(PlainAlias, {}, frozenset({OtherAliases.PlainAlias})) == (FirstSuccess,)
 
     @pytest.mark.doc_example
+    def test_raises_too_many_values_error_when_class_in_definition_is_not_defined(
+        self, undefined_alias
+    ):
+        with pytest.raises(ContractError, match="UndefinedAlias was given 1 .* at most 0"):
+            _parse_alias(fill_alias(undefined_alias, FirstError), {}, frozenset())
+
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("entry", "values"),
         [
@@ -513,6 +536,7 @@ class TestParseAlias:
                 [Annotated[FirstError, {"x": 1}]],
             ),
             (TwoParameterAlias[SecondError, FirstError], [SecondError, FirstError]),
+            (OneParameterAlias[PlainAlias], [PlainAlias]),
             (OneParameterAlias[OneParameterAlias[FirstError]], [OneParameterAlias[FirstError]]),
         ],
         ids=[
@@ -521,6 +545,7 @@ class TestParseAlias:
             "none_value",
             "unhashable_value",
             "two_values",
+            "type_alias_as_value",
             "same_type_alias_as_value",
         ],
     )
@@ -534,6 +559,19 @@ class TestParseAlias:
         assert parse_arg.call_args_list[:-1] == [
             call(value, param_map, already_seen) for value in values
         ]
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("index", "members"),
+        [(0, (FirstError, SecondError)), (1, (ALIAS_PARAMETER, SharedError))],
+        ids=["value", "definition"],
+    )
+    def test_calls_parse_arg_on_unions_with_members_in_order_written(
+        self, parse_arg, index, members
+    ):
+        """Unions are equal in any order, so comparing whole calls would miss a changed order."""
+        _parse_alias(OneParameterAlias[FirstError | SecondError], {}, frozenset())
+        assert get_args(parse_arg.call_args_list[index].args[0]) == members
 
     @pytest.mark.parametrize(
         "parsed",
@@ -575,12 +613,25 @@ class TestParseAlias:
                 {FIRST_ALIAS_PARAMETER: (FirstError,)},
             ),
             (TwoParameterAlias, TwoParameterAlias, [], {}),
+            (AllDefaultsAlias, AllDefaultsAlias, [], {}),
+            (
+                AllDefaultsAlias[SecondError],
+                AllDefaultsAlias,
+                [(SecondError,)],
+                {DEFAULT_ALIAS_PARAMETER: (SecondError,)},
+            ),
             (OneParameterAlias[Never], OneParameterAlias, [()], {ALIAS_PARAMETER: ()}),
             (
                 OneParameterAlias[FirstError | SecondError],
                 OneParameterAlias,
                 [(FirstError, SecondError)],
                 {ALIAS_PARAMETER: (FirstError, SecondError)},
+            ),
+            (
+                OneParameterAlias[T | FirstError],
+                OneParameterAlias,
+                [(FirstError, SecondError, FirstError)],
+                {ALIAS_PARAMETER: (FirstError, SecondError, FirstError)},
             ),
         ],
         ids=[
@@ -590,8 +641,11 @@ class TestParseAlias:
             "same_value_twice",
             "last_value_left_out",
             "all_values_left_out",
+            "value_with_default_left_out",
+            "value_instead_of_default",
             "value_with_no_forms",
             "value_with_several_forms",
+            "value_with_repeated_form",
         ],
     )
     def test_calls_parse_arg_on_definition_with_map_of_own_type_parameters(
@@ -614,10 +668,22 @@ class TestParseAlias:
             (PlainAlias, frozenset(), frozenset({PlainAlias})),
             (PlainAlias, frozenset({U}), frozenset({U, PlainAlias})),
             (PlainAlias, frozenset({T, U}), frozenset({T, U, PlainAlias})),
+            (
+                PlainAlias,
+                frozenset({OtherAliases.PlainAlias}),
+                frozenset({OtherAliases.PlainAlias, PlainAlias}),
+            ),
             (OneParameterAlias[FirstError], frozenset(), frozenset({OneParameterAlias})),
             (OneParameterAlias[()], frozenset(), frozenset({OneParameterAlias})),
         ],
-        ids=["none_followed", "one_followed", "two_followed", "filled", "empty_brackets"],
+        ids=[
+            "none_followed",
+            "one_followed",
+            "two_followed",
+            "other_type_alias_with_same_name_followed",
+            "filled",
+            "empty_brackets",
+        ],
     )
     def test_calls_parse_arg_on_definition_with_type_alias_added_to_already_seen(
         self, parse_arg, entry, already_seen, expected
@@ -626,18 +692,16 @@ class TestParseAlias:
         _parse_alias(entry, {}, already_seen)
         parse_arg.assert_called_with(ANY, ANY, expected)
 
-    def test_propagates_name_error_when_class_in_definition_is_not_defined(self, mocker):
+    def test_propagates_name_error_when_class_in_definition_is_not_defined(self, undefined_alias):
         """Python only reads a definition when it is used, so a missing name first fails here."""
-        alias = mocker.Mock(spec=TypeAliasType, __type_params__=())
-        type(alias).__value__ = mocker.PropertyMock(side_effect=NameError("Missing"))
         with pytest.raises(NameError, match="Missing"):
-            _parse_alias(alias, {}, frozenset())
+            _parse_alias(undefined_alias, {}, frozenset())
 
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "forms",
-        [(), (FirstError,), (FirstError, SharedError)],
-        ids=["no_forms", "one_form", "several_forms"],
+        [(), (FirstError,), (FirstError, SharedError), (FirstError, SharedError, FirstError)],
+        ids=["no_forms", "one_form", "several_forms", "repeated_form"],
     )
     def test_returns_forms_from_definition(self, parse_arg, forms):
         parse_arg.side_effect = [(SecondError,), forms]
@@ -933,12 +997,30 @@ class TestRemoveRepeats:
                 (GenericForm[FirstItem], GenericForm[SecondItem]),
                 (GenericForm[FirstItem], GenericForm[SecondItem]),
             ),
+            (
+                (GenericForm[FirstItem], OptionalFieldForm[FirstItem]),
+                (GenericForm[FirstItem], OptionalFieldForm[FirstItem]),
+            ),
+            (
+                (GenericForm[FirstItem | SecondItem], GenericForm[SecondItem | FirstItem]),
+                (GenericForm[FirstItem | SecondItem], GenericForm[SecondItem | FirstItem]),
+            ),
+            (
+                (GenericForm[PlainAlias], GenericForm[FirstSuccess | SecondSuccess]),
+                (GenericForm[PlainAlias], GenericForm[FirstSuccess | SecondSuccess]),
+            ),
+            (
+                (GenericForm[list[None]], GenericForm[list[NoneType]]),
+                (GenericForm[list[None]], GenericForm[list[NoneType]]),
+            ),
             ((SuccessForm, FirstSuccess), (SuccessForm, FirstSuccess)),
             ((FirstSuccess, SuccessForm), (FirstSuccess, SuccessForm)),
             (
                 (None, "FirstSuccess", int, list[FirstSuccess]),
                 (None, "FirstSuccess", int, list[FirstSuccess]),
             ),
+            ((FirstSuccess, "FirstSuccess"), (FirstSuccess, "FirstSuccess")),
+            ((None, NoneType), (None, NoneType)),
             ((FirstSuccess, FirstSuccess, SecondSuccess), (FirstSuccess, SecondSuccess)),
             ((FirstSuccess, SecondSuccess, FirstSuccess), (FirstSuccess, SecondSuccess)),
             (
@@ -947,10 +1029,27 @@ class TestRemoveRepeats:
             ),
             ((FirstSuccess, FirstSuccess, FirstSuccess), (FirstSuccess,)),
             ((list[FirstSuccess], list[FirstSuccess]), (list[FirstSuccess],)),
+            ((1, True), (1,)),
+            ((nan, nan), (nan,)),
             ((Annotated[FirstSuccess, {"x": 1}],), (Annotated[FirstSuccess, {"x": 1}],)),
             (
                 (Annotated[FirstSuccess, {"x": 1}], Annotated[FirstSuccess, {"x": 1}]),
                 (Annotated[FirstSuccess, {"x": 1}],),
+            ),
+            (
+                (
+                    FirstSuccess,
+                    Annotated[FirstSuccess, {"x": 1}],
+                    SecondSuccess,
+                    Annotated[FirstSuccess, {"x": 2}],
+                    Annotated[FirstSuccess, {"x": 1}],
+                ),
+                (
+                    FirstSuccess,
+                    Annotated[FirstSuccess, {"x": 1}],
+                    SecondSuccess,
+                    Annotated[FirstSuccess, {"x": 2}],
+                ),
             ),
         ],
         ids=[
@@ -959,16 +1058,25 @@ class TestRemoveRepeats:
             "no_repeats",
             "different_forms_with_same_name",
             "generic_form_filled_two_ways",
+            "two_generic_forms_filled_the_same_way",
+            "generic_form_filled_with_union_in_two_orders",
+            "generic_form_filled_with_type_alias_and_its_union",
+            "generic_form_filled_with_list_of_none_and_of_none_type",
             "form_after_its_base_class",
             "form_before_its_base_class",
             "values_that_are_not_forms",
+            "form_and_its_name_as_string",
+            "none_and_none_type",
             "repeat_next_to_first",
             "repeat_further_on",
             "several_repeats",
             "all_the_same",
             "equal_objects",
+            "equal_values_of_different_types",
+            "same_object_not_equal_to_itself",
             "unhashable",
             "repeated_unhashable",
+            "repeated_unhashable_between_forms",
         ],
     )
     def test_returns_each_value_once_in_first_place(self, values, expected):

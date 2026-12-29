@@ -1,8 +1,10 @@
+from types import GenericAlias
 from typing import Never
 
 from pydantic import BaseModel
 
 from tests.helpers import (
+    AllDefaultsAlias,
     FirstError,
     FirstSuccess,
     PlainAlias,
@@ -47,6 +49,11 @@ class OtherAliases:
     type PlainAlias = FirstError
 
 
+def fill_alias(alias, *values):
+    return GenericAlias(alias, values)
+
+
+(DEFAULT_ALIAS_PARAMETER,) = AllDefaultsAlias.__type_params__
 FIRST_ALIAS_PARAMETER, SECOND_ALIAS_PARAMETER = TwoParameterAlias.__type_params__
 
 

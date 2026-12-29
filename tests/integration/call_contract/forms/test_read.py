@@ -10,6 +10,7 @@ from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 from call_contract.forms.read import get_forms
 from tests.helpers import (
     ALIAS_PARAMETER,
+    AllDefaultsAlias,
     FirstError,
     FirstItem,
     FirstSuccess,
@@ -55,7 +56,6 @@ from tests.integration.call_contract.forms.helpers import (
     AliasOfNone,
     AliasOfSameNameAlias,
     AliasRequestForm,
-    AllDefaultsAlias,
     AllDefaultsRequestForm,
     BareFormDefaultRequestForm,
     BareGenericFormAlias,

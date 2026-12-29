@@ -398,7 +398,6 @@ class SameNameAliases:
 ### HELPERS FOR TestGetFormsAliasParameters ###
 
 
-type AllDefaultsAlias[A = FirstError] = A | SharedError
 type EarlierDefaultAlias[A, B = OneParameterAlias[A]] = B | ThirdError
 type NeverDefaultAlias[A = Never] = A | SharedError
 type OuterAlias[A] = TwoParameterAlias[A, SecondError] | ThirdError
