@@ -26,8 +26,12 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["call_contract"]
+source = ["src", "tests"]
 branch = true
+omit = [".venv/*"]
+
+[tool.coverage.report]
+include_namespace_packages = true
 
 [tool.ruff]
 line-length = 100
