@@ -48,6 +48,7 @@ from tests.integration.call_contract.forms.helpers import (
     AliasInFormInAliasRequestForm,
     AliasInFormInAliasValueRequestForm,
     AliasInFormRequestForm,
+    AliasInTwoParameterFormRequestForm,
     AliasLoopDefaultRequestForm,
     AliasOfAlias,
     AliasOfNone,
@@ -73,11 +74,13 @@ from tests.integration.call_contract.forms.helpers import (
     EveryFeatureLayerRequestForm,
     FieldsModelRequestForm,
     FilledFormSubclass,
+    FormDefaultAlias,
     FormInsideItselfAlias,
     FormItemRequestForm,
     FormOrGenericFormRequestForm,
     FourStepChainRequestForm,
     GenericErrorForm,
+    GenericErrorFormAlias,
     GenericErrorFormRequestForm,
     GenericFormAlias,
     GenericFormDefaultRequestForm,
@@ -118,6 +121,7 @@ from tests.integration.call_contract.forms.helpers import (
     OptionalFieldFormRequestForm,
     OuterAlias,
     OuterGenericFormRequestForm,
+    PartlyFilledFormAlias,
     PartlyFilledFormRequestForm,
     PartlyFilledRepeatRequestForm,
     PlainClassRequestForm,
@@ -133,6 +137,7 @@ from tests.integration.call_contract.forms.helpers import (
     SelfContainingFormRequestForm,
     SelfLoopAlias,
     SelfLoopRequestForm,
+    SeveralFormsAlias,
     SharedBeforeAddedRequestForm,
     SharedDefaultsRequestForm,
     SharedFirstRequestForm,
@@ -960,16 +965,37 @@ class TestGetFormsAliasesWithGenericForms:
         ("request_class", "expected"),
         [
             (
-                build_request(RequestForm[GenericFormAlias[FirstItem]]),
-                ((GenericForm[FirstItem], SecondSuccess), ()),
+                build_request(
+                    RequestForm[GenericFormAlias[FirstItem], GenericErrorFormAlias[SecondItem]]
+                ),
+                (
+                    (GenericForm[FirstItem], SecondSuccess),
+                    (GenericErrorForm[SecondItem], SharedError),
+                ),
+            ),
+            (
+                build_request(RequestForm[PartlyFilledFormAlias[SecondItem, int]]),
+                ((ThreeParameterForm[int, FirstItem, SecondItem],), ()),
+            ),
+            (
+                build_request(RequestForm[SeveralFormsAlias[FirstItem, SecondItem]]),
+                (
+                    (
+                        GenericForm[FirstItem],
+                        SecondSuccess,
+                        GenericForm[list[SecondItem]],
+                        GenericForm[OptionalFieldForm[SecondItem]],
+                    ),
+                    (),
+                ),
             ),
             (
                 build_request(RequestForm[DefaultedGenericFormAlias]),
                 ((DefaultedGenericForm[FirstItem],), ()),
             ),
             (
-                build_request(GenericFormRequestForm[ItemsAlias]),
-                ((GenericForm[FirstItem | SecondItem],), (SharedError,)),
+                build_request(GenericFormRequestForm[int | ItemsAlias]),
+                ((GenericForm[int | FirstItem | SecondItem],), (SharedError,)),
             ),
             (
                 build_request(TwoParameterFormRequestForm[NeverAlias, SecondItem]),
@@ -978,6 +1004,10 @@ class TestGetFormsAliasesWithGenericForms:
             (
                 build_request(AliasDefaultItemRequestForm),
                 ((GenericForm[FirstItem | SecondItem],), ()),
+            ),
+            (
+                build_request(RequestForm[FormDefaultAlias]),
+                ((GenericForm[FirstItem], SecondSuccess), ()),
             ),
             (
                 build_request(AliasInFormInAliasRequestForm[FirstItem]),
@@ -1003,8 +1033,18 @@ class TestGetFormsAliasesWithGenericForms:
             ),
             (build_request(RequestForm[GenericForm[ItemsAlias]]), ((GenericForm[ItemsAlias],), ())),
             (
+                build_request(
+                    RequestForm[GenericForm[ItemsAlias] | GenericForm[FirstItem | SecondItem]]
+                ),
+                ((GenericForm[ItemsAlias], GenericForm[FirstItem | SecondItem]), ()),
+            ),
+            (
                 build_request(AliasInFormRequestForm[FirstItem]),
                 ((GenericForm[ItemAlias[FirstItem]],), ()),
+            ),
+            (
+                build_request(AliasInTwoParameterFormRequestForm[SecondItem]),
+                ((TwoParameterForm[ItemsAlias, SecondItem],), ()),
             ),
             (
                 build_request(AliasInFormInAliasValueRequestForm[FirstItem]),
@@ -1020,17 +1060,22 @@ class TestGetFormsAliasesWithGenericForms:
             ),
         ],
         ids=[
-            "form_inside_alias",
+            "form_inside_alias_in_each_slot",
+            "partly_filled_form_inside_alias",
+            "several_forms_inside_alias",
             "alias_of_form_with_default",
-            "alias_as_item",
+            "alias_in_item_union",
             "never_alias_for_first_of_two_parameters",
             "alias_as_item_default",
+            "form_as_alias_default",
             "alias_inside_form_inside_alias",
             "repeat_through_alias",
             "every_feature_with_defaults",
             "every_feature_filled",
             "alias_written_in_form_brackets",
+            "form_written_with_and_without_alias",
             "alias_in_form_brackets_filled_from_request_base",
+            "alias_in_form_brackets_beside_parameter",
             "alias_in_form_brackets_inside_value_of_other_alias",
             "recursive_alias_written_in_form_brackets",
             "recursive_alias_as_item",

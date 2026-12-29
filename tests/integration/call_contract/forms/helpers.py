@@ -54,6 +54,12 @@ type NoneAlias[I] = I | None
 type RecursiveItemAlias = FirstItem | list[RecursiveItemAlias]
 type SuccessAlias[A] = A | SecondSuccess
 type GenericFormAlias[I] = GenericForm[I] | SecondSuccess
+type GenericErrorFormAlias[I] = GenericErrorForm[I] | SharedError
+type PartlyFilledFormAlias[A, B] = ThreeParameterForm[B, FirstItem, A]
+type SeveralFormsAlias[A, B] = (
+    GenericForm[A] | SecondSuccess | GenericForm[list[B]] | GenericForm[OptionalFieldForm[B]]
+)
+type FormDefaultAlias[I = FirstItem, A = GenericForm[I]] = A | SecondSuccess
 type AliasInFormInAlias[I] = GenericFormAlias[ItemAlias[I]]
 type BareGenericFormAlias = GenericForm
 type FormInsideItselfAlias = GenericForm[FormInsideItselfAlias]
@@ -438,6 +444,10 @@ class AliasInFormInAliasRequestForm[T](RequestForm[AliasInFormInAlias[T]]):
 
 
 class AliasInFormRequestForm[T](RequestForm[GenericForm[ItemAlias[T]]]):
+    pass
+
+
+class AliasInTwoParameterFormRequestForm[T](RequestForm[TwoParameterForm[ItemsAlias, T]]):
     pass
 
 
