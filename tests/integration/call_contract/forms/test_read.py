@@ -1,11 +1,11 @@
 from operator import methodcaller
 from types import NoneType
-from typing import Annotated, Literal, Never, NoReturn
+from typing import Annotated, Any, Literal, Never, NoReturn
 
 import pytest
 from pydantic import BaseModel, PydanticSchemaGenerationError, ValidationError
 
-from call_contract.forms import RequestForm
+from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 from call_contract.forms.read import get_forms
 from tests.helpers import (
     FirstError,
@@ -232,6 +232,14 @@ class TestGetFormsPlainRequests:
                 ((GenericForm[FirstItem], GenericForm[SecondItem]), ()),
             ),
             (
+                build_request(RequestForm[SuccessForm, ErrorForm]),
+                ((SuccessForm,), (ErrorForm,)),
+            ),
+            (
+                build_request(RequestForm[FirstError, FirstSuccess]),
+                ((FirstError,), (FirstSuccess,)),
+            ),
+            (
                 build_request(RequestForm[SuccessAndErrorForm, SuccessAndErrorForm]),
                 ((SuccessAndErrorForm,), (SuccessAndErrorForm,)),
             ),
@@ -253,6 +261,8 @@ class TestGetFormsPlainRequests:
             "form_and_its_subclass",
             "different_forms_with_same_name",
             "generic_form_filled_two_ways",
+            "library_base_forms",
+            "forms_in_wrong_slots",
             "form_of_both_kinds_in_both_slots",
         ],
     )
@@ -1089,7 +1099,20 @@ class TestGetFormsPassThrough:
     @pytest.mark.parametrize(
         ("request_class", "expected"),
         [
-            (build_request(RequestForm[list[FirstSuccess]]), ((list[FirstSuccess],), ())),
+            (
+                build_request(RequestForm[list[FirstSuccess] | list[SecondSuccess]]),
+                ((list[FirstSuccess], list[SecondSuccess]), ()),
+            ),
+            (
+                build_request(
+                    RequestForm[FirstSuccess, FirstError | list[SecondError] | ThirdError]
+                ),
+                ((FirstSuccess,), (FirstError, list[SecondError], ThirdError)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, Annotated[FirstError | SecondError, "x"]]),
+                ((FirstSuccess,), (Annotated[FirstError | SecondError, "x"],)),
+            ),
             (
                 build_request(RequestForm[Annotated[FirstSuccess, {"x": 1}]]),
                 ((Annotated[FirstSuccess, {"x": 1}],), ()),
@@ -1100,6 +1123,20 @@ class TestGetFormsPassThrough:
             (build_request(RequestForm["FirstSuccess"]), (("FirstSuccess",), ())),
             (build_request(RequestForm[None]), ((None,), ())),
             (build_request(RequestForm[FirstSuccess, None]), ((FirstSuccess,), (None,))),
+            (build_request(RequestForm[FirstSuccess, Any]), ((FirstSuccess,), (Any,))),
+            (build_request(RequestForm[FirstSuccess, ()]), ((FirstSuccess,), ((),))),
+            (
+                build_request(RequestForm[FirstSuccess, FirstError()]),
+                ((FirstSuccess,), (FirstError(),)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, RequestForm[FirstSuccess]]),
+                ((FirstSuccess,), (RequestForm[FirstSuccess],)),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess, GenericClass[int]]),
+                ((FirstSuccess,), (GenericClass[int],)),
+            ),
             (build_request(GenericModelRequestForm[FirstItem]), ((GenericModel[FirstItem],), ())),
             (
                 build_request(ListOfParameterRequestForm[FirstSuccess]),
@@ -1145,7 +1182,9 @@ class TestGetFormsPassThrough:
             ),
         ],
         ids=[
-            "list",
+            "two_lists",
+            "list_between_forms",
+            "annotated_union",
             "unhashable_annotated",
             "literal",
             "none_in_union",
@@ -1153,6 +1192,11 @@ class TestGetFormsPassThrough:
             "string",
             "none_in_success_slot",
             "none_in_error_slot",
+            "any",
+            "empty_tuple",
+            "form_instance",
+            "filled_request_form",
+            "plain_generic_class",
             "pydantic_generic_class",
             "list_of_type_parameter",
             "unhashable_through_request_base",
