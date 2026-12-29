@@ -519,8 +519,6 @@ def define_request_form_with_looping_field():
     class LoopingFieldRequestForm[X = X](RequestForm[FirstSuccess]):
         body: X
 
-    return LoopingFieldRequestForm
-
 
 (LIST_PARAMETER,) = ListOfParameterRequestForm.__pydantic_generic_metadata__["parameters"]
 FIRST_LOOP_PARAMETER, SECOND_LOOP_PARAMETER, THIRD_LOOP_PARAMETER = (

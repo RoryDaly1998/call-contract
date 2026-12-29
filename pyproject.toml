@@ -25,6 +25,10 @@ markers = [
     "doc_example: checks an example or rule written in docs/design.md (select with -m doc_example)",
 ]
 
+[tool.coverage.run]
+source = ["call_contract"]
+branch = true
+
 [tool.ruff]
 line-length = 100
 
