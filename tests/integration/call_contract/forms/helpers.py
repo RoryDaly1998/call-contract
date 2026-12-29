@@ -467,7 +467,7 @@ class RepeatThroughAliasRequestForm[T](RequestForm[GenericFormAlias[T] | Generic
 type FormInsideItselfAlias = GenericForm[FormInsideItselfAlias]
 
 
-### HELPERS FOR TestGetFormsPassThrough ###
+### HELPERS FOR TestGetFormsValuesThatAreNotForms ###
 
 
 type AliasOfNone = None

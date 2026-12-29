@@ -623,6 +623,7 @@ class TestGetFormsGenericForms:
         assert get_forms(request_class) == expected
 
     def test_returns_generic_form_filled_with_unhashable_values(self):
+        """pydantic builds a new class each time here, so this compares the values instead."""
         one, two = Annotated[FirstItem, {"x": 1}], Annotated[FirstItem, {"x": 1}] | SecondItem
         form = get_forms(build_request(TwoParameterFormRequestForm[one, two]))[0][0]
         assert vars(form)["__pydantic_generic_metadata__"]["args"] == (one, two)
@@ -723,6 +724,7 @@ class TestGetFormsNoneInGenericForms:
         ],
     )
     def test_returns_generic_forms_that_hold_none(self, request_class, expected):
+        """A union turns None into NoneType, and pydantic builds a separate class for each."""
         assert get_forms(request_class) == expected
 
 
@@ -1078,13 +1080,14 @@ class TestGetFormsFormValidation:
         ],
     )
     def test_returns_generic_form_that_rejects_items_of_other_shapes(self, request_class):
+        """A form with T left unfilled accepts any items, so this shows T really was filled in."""
         form = get_forms(request_class)[0][0]
         validate = methodcaller("model_validate", {"total_count": 1, "items": ["text"]})
         with pytest.raises(ValidationError, match=r"items\.0"):
             validate(form)
 
 
-class TestGetFormsPassThrough:
+class TestGetFormsValuesThatAreNotForms:
     @pytest.mark.parametrize(
         ("request_class", "expected"),
         [
@@ -1201,6 +1204,7 @@ class TestGetFormsPassThrough:
         ],
     )
     def test_returns_values_that_are_not_forms(self, request_class, expected):
+        """Checking forms is Contract's job, so get_forms must not drop these or raise."""
         assert get_forms(request_class) == expected
 
 
@@ -1405,5 +1409,6 @@ class TestGetFormsErrors:
             get_forms(request_class)
 
     def test_pydantic_raises_recursion_error_for_field_that_uses_looping_default(self):
+        """pydantic rejects this class when it is defined, so get_forms never has to handle it."""
         with pytest.raises(RecursionError, match="maximum recursion depth exceeded"):
             define_request_form_with_looping_field()

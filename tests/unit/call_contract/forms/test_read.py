@@ -172,6 +172,7 @@ class TestGetForms:
 
     @pytest.mark.doc_example
     def test_calls_remove_repeats_only_on_last_layer_slots(self, parse_arg, remove_repeats):
+        """A later layer can repeat a form, so removing repeats any earlier would miss some."""
         get_forms(build_request(TwoSharedErrorsRequestForm[FirstSuccess, FirstError]))
         assert remove_repeats.call_args_list == [
             call((SUCCESS_PARAMETER,)),
@@ -203,6 +204,7 @@ class TestGetForms:
     def test_calls_parse_arg_on_last_layer_with_only_the_latest_map(
         self, parse_arg, remove_repeats
     ):
+        """Each base uses only its own type parameters, so older layers' maps are not needed."""
         first_layer_s, first_layer_e = TwoSharedErrorsRequestForm.__pydantic_generic_metadata__[
             "parameters"
         ]
@@ -227,6 +229,7 @@ class TestGetForms:
     def test_calls_parse_arg_with_map_of_every_parameter_of_request_base(
         self, parse_arg, remove_repeats, request_base, values
     ):
+        """A request base can have any type parameters in any order, not just success then error."""
         parameters = request_base.__type_params__
         get_forms(build_request(request_base[values]))
         parse_arg.assert_called_with(
@@ -322,6 +325,7 @@ class TestFillGenericForm:
 
     @pytest.mark.doc_example
     def test_propagates_pydantic_error_where_never_does_not_fit(self, parse_arg):
+        """No values means T becomes Never, and pydantic cannot build a list[Never] field."""
         parse_arg.side_effect = [()]
         with pytest.raises(PydanticSchemaGenerationError):
             _fill_generic_form(GenericForm[T], {}, frozenset())
@@ -423,6 +427,7 @@ class TestFillGenericForm:
         ],
     )
     def test_returns_class_filled_with_parsed_values(self, parse_arg, entry, parsed, expected):
+        """pydantic keeps one class for each way a form is filled, so it must be that exact one."""
         parse_arg.side_effect = parsed
         assert _fill_generic_form(entry, {}, frozenset()) is expected
 
@@ -438,6 +443,7 @@ class TestFillGenericForm:
         ids=["one_value", "two_values"],
     )
     def test_returns_class_filled_with_unhashable_values(self, parse_arg, parsed, expected):
+        """pydantic builds a new class each time here, so this compares the values instead."""
         parse_arg.side_effect = [parsed]
         filled_form = _fill_generic_form(GenericForm[T], {}, frozenset())
         assert vars(filled_form)["__pydantic_generic_metadata__"]["args"] == (expected,)
@@ -483,11 +489,13 @@ class TestParseAlias:
         ],
     )
     def test_raises_type_error_that_names_the_cause(self, parse_arg, entry, already_seen, message):
+        """_parse_arg is set to fail too, which shows that the alias itself is checked first."""
         parse_arg.side_effect = TypeError("left unfilled")
         with pytest.raises(TypeError, match=message):
             _parse_alias(entry, {}, already_seen)
 
     def test_returns_forms_when_other_type_alias_with_same_name_was_followed(self, parse_arg):
+        """Two aliases can share a name, so matching by name would report a false loop."""
         parse_arg.side_effect = [(FirstSuccess,)]
         assert _parse_alias(PlainAlias, {}, frozenset({OtherAliases.PlainAlias})) == (FirstSuccess,)
 
@@ -517,6 +525,7 @@ class TestParseAlias:
     def test_calls_parse_arg_on_each_value_in_order_with_map_and_already_seen(
         self, parse_arg, entry, values
     ):
+        """The values are written outside the alias, so they are filled from the caller's map."""
         param_map = {T: (FirstError,)}
         already_seen = frozenset({U})
         _parse_alias(entry, param_map, already_seen)
@@ -576,6 +585,7 @@ class TestParseAlias:
     def test_calls_parse_arg_on_definition_with_map_of_own_type_parameters(
         self, parse_arg, entry, alias, parsed_values, expected
     ):
+        """The definition can use only the alias's own type parameters, not the caller's."""
         parse_arg.side_effect = [*parsed_values, ()]
         _parse_alias(entry, {T: (ThirdError,)}, frozenset())
         parse_arg.assert_called_with(alias.__value__, expected, ANY)
@@ -594,6 +604,7 @@ class TestParseAlias:
     def test_calls_parse_arg_on_definition_with_type_alias_added_to_already_seen(
         self, parse_arg, entry, already_seen, expected
     ):
+        """Adding the alias without its values finds a loop even if the values change each time."""
         _parse_alias(entry, {}, already_seen)
         parse_arg.assert_called_with(ANY, ANY, expected)
 
@@ -618,12 +629,14 @@ class TestParseAlias:
             _parse_alias(OneParameterAlias[FirstError], {}, frozenset())
 
     def test_propagates_name_error_when_class_in_definition_is_not_defined(self, mocker, parse_arg):
+        """Python only reads a definition when it is used, so a missing name first fails here."""
         alias = mocker.Mock(spec=TypeAliasType, __type_params__=())
         type(alias).__value__ = mocker.PropertyMock(side_effect=NameError("Missing"))
         with pytest.raises(NameError, match="Missing"):
             _parse_alias(alias, {}, frozenset())
 
     def test_leaves_param_map_unchanged(self, parse_arg):
+        """The caller uses the same map for its other entries, so a change would affect them."""
         param_map = {T: (FirstError,)}
         _parse_alias(OneParameterAlias[T], param_map, frozenset())
         assert param_map == {T: (FirstError,)}
@@ -681,10 +694,12 @@ class TestParseArg:
         assert _parse_arg(type_parameter, {type_parameter: forms}, already_seen) == forms
 
     def test_returns_mapped_forms_each_time_type_parameter_is_listed(self, unpack_union):
+        """Repeats are kept at this point, because get_forms removes them at the end."""
         unpack_union.side_effect = [(T, T)]
         assert _parse_arg(object(), {T: (FirstSuccess,)}) == (FirstSuccess, FirstSuccess)
 
     def test_does_not_call_parse_arg_on_default_of_mapped_type_parameter(self, recursion):
+        """An unused default could lead back to itself, so following it could raise needlessly."""
         _parse_arg(D, {D: (SecondSuccess,)})
         recursion.assert_not_called()
 
@@ -745,6 +760,7 @@ class TestParseArg:
     def test_calls_parse_arg_on_each_default_with_separate_already_seen(
         self, unpack_union, recursion
     ):
+        """Two defaults side by side must not be mistaken for a loop."""
         unpack_union.side_effect = [(D, ERROR_DEFAULT), (FirstSuccess,), (FirstError,)]
         _parse_arg(object(), {})
         assert recursion.call_args_list == [
@@ -780,6 +796,7 @@ class TestParseArg:
         assert _parse_arg(D, {}) == (FirstSuccess, SecondSuccess)
 
     def test_propagates_name_error_when_default_is_not_defined(self, mocker):
+        """Python only works out a default when it is read, so a missing name first fails here."""
         type_parameter = mocker.Mock(spec=TypeVar)
         type_parameter.has_default.return_value = True
         type(type_parameter).__default__ = mocker.PropertyMock(side_effect=NameError("Missing"))
@@ -787,6 +804,7 @@ class TestParseArg:
             _parse_arg(type_parameter, {})
 
     def test_leaves_param_map_unchanged(self):
+        """The caller uses the same map for its other slots, so a change would affect them."""
         param_map = {T: (FirstSuccess,)}
         _parse_arg(D, param_map)
         assert param_map == {T: (FirstSuccess,)}
@@ -871,6 +889,7 @@ class TestParseArg:
         "filled", [GenericForm[FirstItem], (FirstSuccess, SecondSuccess)], ids=["form", "tuple"]
     )
     def test_returns_fill_generic_form_result_as_one_item(self, fill_generic_form, filled):
+        """A tuple written in place of a form must stay whole, not be split into forms."""
         fill_generic_form.side_effect = [filled]
         assert _parse_arg(GenericForm[T], {}) == (filled,)
 
@@ -952,6 +971,7 @@ class TestRemoveRepeats:
         assert _remove_repeats(values) == expected
 
     def test_returns_first_of_equal_objects(self):
+        """Comparing with == cannot show which of two equal objects was kept."""
         first = list[FirstSuccess]
         assert _remove_repeats((first, list[FirstSuccess]))[0] is first
 
