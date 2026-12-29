@@ -33,7 +33,12 @@ if TYPE_CHECKING:
 type ErrorAlias = FirstError | SecondError
 type AliasOfAlias = ThirdError | ErrorAlias
 type AliasOfSameNameAlias = SameNameAliases.ErrorAlias | SecondSharedError
+type RepeatingAlias = ErrorAlias | AliasOfAlias
 type NeverAlias = Never
+type NeverInUnionAlias = Never | FirstError
+type AliasOfNone = None
+type StringAlias = "FirstError"
+type UnhashableAlias = list[Annotated[FirstError, {"x": 1}]]
 type NoReturnAlias = NoReturn
 type SwappedAlias[A, B] = TwoParameterAlias[B, A]
 type DefaultedAlias[A, B = SecondError] = A | B
@@ -432,8 +437,8 @@ class NestedNoneRepeatRequestForm[T](
     pass
 
 
-class AliasDefaultRequestForm[S: SuccessForm, E: ErrorForm = ErrorAlias](
-    RequestForm[S, E | SharedError]
+class AliasDefaultRequestForm[E: ErrorForm = ThirdError | ErrorAlias](
+    RequestForm[FirstSuccess, E | SharedError]
 ):
     pass
 
