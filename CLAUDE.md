@@ -1,6 +1,6 @@
 # call-contract
 
-**Status:** building v0. **Last updated:** 2026-12-28.
+**Status:** building v0. **Last updated:** 2026-12-29.
 
 call-contract is a Python library that describes an external API call as one class, its contract: the request it sends, the success response it expects, and every error the API can return, including errors inside a 200 response.
 
@@ -8,7 +8,7 @@ call-contract is a Python library that describes an external API call as one cla
 
 - **The design is in [docs/design.md](docs/design.md), and the reasons for it are in [docs/decisions_log.md](docs/decisions_log.md).** Read the sections that apply before building or changing anything. The design doc is the source of truth.
 - **The code is built in the order set by [docs/roadmap.md](docs/roadmap.md).** The module layout is in design.md §12. `tests/unit/` and `tests/integration/` each mirror it.
-- **Unit tests mock every collaborator, and integration tests run the real code together.** Integration tests are marked `integration` (registered in `pyproject.toml`), so `uv run pytest -m "not integration"` runs the unit tests alone and `uv run pytest` runs both.
+- **Unit tests mock every collaborator, and integration tests run the real code together.** Each test file is marked `unit` or `integration` (registered in `pyproject.toml`), so `uv run pytest -m unit` runs the unit tests alone, `uv run pytest -m integration` runs the integration tests alone and `uv run pytest` runs both.
 - **Tests that check an example or rule from design.md are also marked `doc_example`,** so `uv run pytest -m doc_example` runs them. Put the marker on the whole test, not on single cases with `pytest.param`, even if only some of its cases come from design.md. When a design.md example changes, update its tests too.
 
 ## 2. Rules

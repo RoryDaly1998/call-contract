@@ -385,11 +385,6 @@ class TestGetFormsDefaults:
                 build_request(FourStepChainRequestForm),
                 ((FirstSuccess,), (FirstError, SecondError)),
             ),
-            (
-                build_request(GenericFormDefaultRequestForm),
-                ((GenericForm[FirstItem], SecondSuccess), ()),
-            ),
-            (build_request(NoneDefaultRequestForm), ((OptionalFieldForm[None],), ())),
             (build_request(NeverInDefaultRequestForm), ((FirstSuccess,), (FirstError,))),
             (
                 build_request(NoReturnDefaultRequestForm[FirstSuccess]),
@@ -405,11 +400,6 @@ class TestGetFormsDefaults:
                 build_request(SharedDefaultsRequestForm),
                 ((FirstSuccess,), (FirstError, SecondError)),
             ),
-            (
-                build_request(EarlierParameterInFormRequestForm[FirstItem]),
-                ((GenericForm[FirstItem],), ()),
-            ),
-            (build_request(BareFormDefaultRequestForm), ((DefaultedGenericForm[FirstItem],), ())),
             (build_request(SelfLoopRequestForm[FirstSuccess]), ((FirstSuccess,), ())),
             (build_request(UnusedLoopRequestForm), ((FirstSuccess,), ())),
             (build_request(MissingDefaultRequestForm[FirstSuccess]), ((FirstSuccess,), ())),
@@ -422,16 +412,12 @@ class TestGetFormsDefaults:
             "earlier_parameter_filled",
             "both_parameters_filled",
             "chain_of_four_defaults",
-            "generic_form_default",
-            "none_default",
             "never_in_union_default",
             "no_return_default",
             "several_bases_without_brackets",
             "unrelated_parameter_filled",
             "never_instead_of_default",
             "two_defaults_naming_same_parameter",
-            "generic_form_default_naming_earlier_parameter",
-            "bare_generic_form_default_with_parameter_of_same_name",
             "looping_default_not_used",
             "looping_default_of_parameter_no_form_uses",
             "undefined_default_not_used",
@@ -584,6 +570,15 @@ class TestGetFormsGenericForms:
                 ((EarlierDefaultForm[FirstItem, FirstItem],), ()),
             ),
             (
+                build_request(GenericFormDefaultRequestForm),
+                ((GenericForm[FirstItem], SecondSuccess), ()),
+            ),
+            (
+                build_request(EarlierParameterInFormRequestForm[FirstItem]),
+                ((GenericForm[FirstItem],), ()),
+            ),
+            (build_request(BareFormDefaultRequestForm), ((DefaultedGenericForm[FirstItem],), ())),
+            (
                 build_request(TwoParameterFormRequestForm[Never, SecondItem]),
                 ((TwoParameterForm[Never, SecondItem],), ()),
             ),
@@ -616,6 +611,9 @@ class TestGetFormsGenericForms:
             "subclass_of_generic_form",
             "subclass_of_filled_form",
             "form_default_naming_earlier_parameter",
+            "generic_form_default",
+            "generic_form_default_naming_earlier_parameter",
+            "bare_generic_form_default_with_parameter_of_same_name",
             "never_for_first_of_two_parameters",
         ],
     )
@@ -639,6 +637,7 @@ class TestGetFormsNoneInGenericForms:
                 build_request(OptionalFieldFormRequestForm[NoneType]),
                 ((OptionalFieldForm[None],), ()),
             ),
+            (build_request(NoneDefaultRequestForm), ((OptionalFieldForm[None],), ())),
             (build_request(NoneUnionRequestForm[None]), ((OptionalFieldForm[None],), ())),
             (
                 build_request(NoneUnionInEverySlotRequestForm[None, None]),
@@ -649,10 +648,6 @@ class TestGetFormsNoneInGenericForms:
                 ((ThreeParameterForm[None, None, SecondItem],), ()),
             ),
             (build_request(NoneUnionRequestForm[Never]), ((OptionalFieldForm[None],), ())),
-            (
-                build_request(OptionalFieldFormRequestForm[NoneAlias[None]]),
-                ((OptionalFieldForm[None],), ()),
-            ),
             (build_request(ListItemRequestForm[None]), ((GenericForm[list[None]],), ())),
             (
                 build_request(FormItemRequestForm[None]),
@@ -690,10 +685,6 @@ class TestGetFormsNoneInGenericForms:
                 build_request(RequestForm[OptionalFieldForm[NoneType]]),
                 ((OptionalFieldForm[NoneType],), ()),
             ),
-            (
-                build_request(ListItemRequestForm[TwoParameterAlias[None, None]]),
-                ((GenericForm[list[NoneType]],), ()),
-            ),
             (build_request(NoneRepeatRequestForm[None]), ((OptionalFieldForm[None],), ())),
             (
                 build_request(NestedNoneRepeatRequestForm[None]),
@@ -703,11 +694,11 @@ class TestGetFormsNoneInGenericForms:
         ids=[
             "none_value",
             "none_type_value",
+            "none_default",
             "none_value_in_union_with_none",
             "none_value_in_every_union_with_none_in_both_slots",
             "none_and_none_type_written_in_partly_filled_form",
             "never_in_union_with_none",
-            "alias_adding_none_to_none",
             "none_value_inside_list",
             "none_value_inside_other_generic_form",
             "union_value_with_none_first",
@@ -718,7 +709,6 @@ class TestGetFormsNoneInGenericForms:
             "never_in_nested_union_with_none",
             "none_value_in_union_with_none_inside_other_generic_form",
             "none_type_written_in_filled_form",
-            "none_given_twice_through_alias_inside_list",
             "repeat_once_filled_with_none",
             "nested_none_and_none_type_kept_separate",
         ],
@@ -987,6 +977,14 @@ class TestGetFormsAliasesWithGenericForms:
                 ((GenericForm[FirstItem | SecondItem],), ()),
             ),
             (
+                build_request(OptionalFieldFormRequestForm[NoneAlias[None]]),
+                ((OptionalFieldForm[None],), ()),
+            ),
+            (
+                build_request(ListItemRequestForm[TwoParameterAlias[None, None]]),
+                ((GenericForm[list[NoneType]],), ()),
+            ),
+            (
                 build_request(RequestForm[FormDefaultAlias]),
                 ((GenericForm[FirstItem], SecondSuccess), ()),
             ),
@@ -1047,6 +1045,8 @@ class TestGetFormsAliasesWithGenericForms:
             "alias_in_item_union",
             "never_alias_for_first_of_two_parameters",
             "alias_as_item_default",
+            "alias_adding_none_to_none",
+            "none_given_twice_through_alias_inside_list",
             "form_as_alias_default",
             "alias_inside_form_inside_alias",
             "repeat_through_alias",

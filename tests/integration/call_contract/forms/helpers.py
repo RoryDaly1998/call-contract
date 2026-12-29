@@ -163,10 +163,6 @@ class AllDefaultsRequestForm[
     pass
 
 
-class BareFormDefaultRequestForm[T: SuccessForm = DefaultedGenericForm](RequestForm[T]):
-    pass
-
-
 class ChainedDefaultsRequestForm[E1: ErrorForm = FirstError, E2: ErrorForm = E1](
     RequestForm[FirstSuccess, E1 | E2 | SecondError]
 ):
@@ -182,18 +178,7 @@ class FourStepChainRequestForm[
     pass
 
 
-class GenericFormDefaultRequestForm[
-    T = FirstItem,
-    S: SuccessForm = GenericForm[T] | SecondSuccess,
-](RequestForm[S]):
-    pass
-
-
 class NeverInDefaultRequestForm[E: ErrorForm = FirstError | Never](RequestForm[FirstSuccess, E]):
-    pass
-
-
-class NoneDefaultRequestForm[T = None](RequestForm[OptionalFieldForm[T]]):
     pass
 
 
@@ -265,6 +250,10 @@ class SharedParameterRequestForm[S: SuccessForm, E: ErrorForm](
 ### HELPERS FOR TestGetFormsGenericForms ###
 
 
+class BareFormDefaultRequestForm[T: SuccessForm = DefaultedGenericForm](RequestForm[T]):
+    pass
+
+
 class BothSlotsRequestForm[T](RequestForm[GenericForm[T], GenericErrorForm[T]]):
     pass
 
@@ -287,6 +276,13 @@ class FormOrGenericFormRequestForm[S: SuccessForm](RequestForm[S | GenericForm[S
 
 
 class GenericErrorFormRequestForm[T](RequestForm[FirstSuccess, GenericErrorForm[T]]):
+    pass
+
+
+class GenericFormDefaultRequestForm[
+    T = FirstItem,
+    S: SuccessForm = GenericForm[T] | SecondSuccess,
+](RequestForm[S]):
     pass
 
 
@@ -343,9 +339,6 @@ class TwoGenericFormsRequestForm[A, B](RequestForm[GenericForm[A] | GenericForm[
 ### HELPERS FOR TestGetFormsNoneInGenericForms ###
 
 
-type NoneAlias[I] = I | None
-
-
 class NestedNoneRepeatRequestForm[T](
     RequestForm[OptionalFieldForm[list[T | None]] | OptionalFieldForm[list[None]]]
 ):
@@ -353,6 +346,10 @@ class NestedNoneRepeatRequestForm[T](
 
 
 class NestedNoneUnionRequestForm[T](RequestForm[OptionalFieldForm[list[T | None]]]):
+    pass
+
+
+class NoneDefaultRequestForm[T = None](RequestForm[OptionalFieldForm[T]]):
     pass
 
 
@@ -422,6 +419,7 @@ type DefaultedGenericFormAlias = DefaultedGenericForm
 type FormDefaultAlias[I = FirstItem, A = GenericForm[I]] = A | SecondSuccess
 type GenericErrorFormAlias[I] = GenericErrorForm[I] | SharedError
 type ItemsAlias = FirstItem | SecondItem
+type NoneAlias[I] = I | None
 type PartlyFilledFormAlias[A, B] = ThreeParameterForm[B, FirstItem, A]
 type RecursiveItemAlias = FirstItem | list[RecursiveItemAlias]
 type SeveralFormsAlias[A, B] = (
