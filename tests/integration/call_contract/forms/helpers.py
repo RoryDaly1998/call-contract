@@ -12,6 +12,7 @@ from tests.helpers import (
     GenericModel,
     OneParameterAlias,
     OptionalFieldForm,
+    PlainClass,
     SecondError,
     SecondItem,
     SecondSharedError,
@@ -217,12 +218,28 @@ class GenericFormLoopRequestForm[S: SuccessForm = GenericForm[S]](RequestForm[S]
     pass
 
 
+class DefaultedGenericModel[T = ThirdError](BaseModel):
+    cursor: T | None = None
+
+
+class SharedParameterRequestForm[S: SuccessForm, E: ErrorForm](
+    GenericModel[E], SharedErrorRequestForm[S, E]
+):
+    pass
+
+
+class PlainClassRequestForm[S: SuccessForm, E: ErrorForm = Never](
+    PlainClass, SharedErrorRequestForm[S, E]
+):
+    pass
+
+
 class FieldsModel(BaseModel):
     page: int = 1
 
 
 class GenericModelFirstRequestForm[S: SuccessForm, E: ErrorForm = Never](
-    GenericModel[int], SharedErrorRequestForm[S, E]
+    GenericModel[ThirdError], SharedErrorRequestForm[S, E]
 ):
     pass
 

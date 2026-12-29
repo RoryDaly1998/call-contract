@@ -14,6 +14,7 @@ from tests.helpers import (
     FixedSuccessRequestForm,
     GenericClass,
     GenericForm,
+    GenericModel,
     OneParameterAlias,
     OptionalFieldForm,
     OtherForms,
@@ -57,6 +58,7 @@ from tests.integration.call_contract.forms.helpers import (
     DefaultedAlias,
     DefaultedGenericForm,
     DefaultedGenericFormAlias,
+    DefaultedGenericModel,
     DefaultItemRequestForm,
     DefaultLoopAlias,
     EarlierDefaultAlias,
@@ -107,6 +109,7 @@ from tests.integration.call_contract.forms.helpers import (
     OuterGenericFormRequestForm,
     PartlyFilledFormRequestForm,
     PartlyFilledRepeatRequestForm,
+    PlainClassRequestForm,
     RecursiveItemAlias,
     RepeatAfterFillRequestForm,
     RepeatThroughAliasRequestForm,
@@ -121,6 +124,7 @@ from tests.integration.call_contract.forms.helpers import (
     SharedBeforeAddedRequestForm,
     SharedDefaultsRequestForm,
     SharedFirstRequestForm,
+    SharedParameterRequestForm,
     StringDefaultRequestForm,
     SubclassForm,
     SuccessAndErrorForm,
@@ -412,25 +416,35 @@ class TestGetFormsDefaults:
         assert get_forms(request_class) == expected
 
 
-class TestGetFormsPlainClasses:
+class TestGetFormsOtherBases:
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "request_class",
         [
             build_request(PlainClass, SharedErrorRequestForm[FirstSuccess, FirstError]),
             build_request(SharedErrorRequestForm[FirstSuccess, FirstError], PlainClass),
+            build_request(PlainClassRequestForm[FirstSuccess, FirstError]),
             build_request(GenericClass[int], SharedErrorRequestForm[FirstSuccess, FirstError]),
             build_request(GenericModelFirstRequestForm[FirstSuccess, FirstError]),
             build_request(GenericModelLastRequestForm[FirstSuccess, FirstError]),
+            build_request(SharedParameterRequestForm[FirstSuccess, FirstError]),
+            build_request(GenericModel, SharedErrorRequestForm[FirstSuccess, FirstError]),
+            build_request(DefaultedGenericModel, SharedErrorRequestForm[FirstSuccess, FirstError]),
             build_request(FieldsModelRequestForm[FirstSuccess, FirstError]),
+            build_request(ThirdError, SharedErrorRequestForm[FirstSuccess, FirstError]),
         ],
         ids=[
             "plain_class_first",
             "plain_class_last",
+            "plain_class_between_layers",
             "generic_class",
             "pydantic_generic_class_before_generic_base",
             "pydantic_generic_class_after_generic_base",
+            "pydantic_generic_class_sharing_type_parameter",
+            "pydantic_generic_class_without_brackets",
+            "pydantic_generic_class_with_default_without_brackets",
             "pydantic_class_with_fields",
+            "form_as_base",
         ],
     )
     def test_returns_only_forms_from_request_bases(self, request_class):
