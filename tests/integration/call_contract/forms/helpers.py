@@ -288,6 +288,10 @@ class SubclassForm(FirstSuccess):
     pass
 
 
+class SuccessAndErrorForm(SuccessForm, ErrorForm):
+    pass
+
+
 class SameNameParameterRequestForm[E: ErrorForm = Never](NonGenericRequestForm):
     pass
 

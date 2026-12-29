@@ -123,6 +123,7 @@ from tests.integration.call_contract.forms.helpers import (
     SharedDefaultsRequestForm,
     SharedFirstRequestForm,
     SubclassForm,
+    SuccessAndErrorForm,
     SwappedAlias,
     ThreeStepLoopRequestForm,
     TooManyValuesLoopAlias,
@@ -160,15 +161,19 @@ class TestGetFormsPlainRequests:
                 ((FirstSuccess, SecondSuccess), (FirstError, SecondError)),
             ),
             (
+                build_request(RequestForm[SecondSuccess | FirstSuccess, SecondError | FirstError]),
+                ((SecondSuccess, FirstSuccess), (SecondError, FirstError)),
+            ),
+            (
                 build_request(RequestForm[FirstSuccess, NoReturn]),
                 ((FirstSuccess,), ()),
             ),
             (
-                build_request(RequestForm[FirstSuccess, FirstError | Never]),
+                build_request(RequestForm[FirstSuccess | Never, Never | FirstError]),
                 ((FirstSuccess,), (FirstError,)),
             ),
             (
-                build_request(RequestForm[FirstSuccess, FirstError | NoReturn]),
+                build_request(RequestForm[FirstSuccess | NoReturn, NoReturn | FirstError]),
                 ((FirstSuccess,), (FirstError,)),
             ),
             (
@@ -181,9 +186,10 @@ class TestGetFormsPlainRequests:
             "success_only",
             "success_and_error",
             "unions_in_both_slots",
+            "same_unions_in_other_order",
             "no_return_error_slot",
-            "never_in_union",
-            "no_return_in_union",
+            "never_in_both_unions",
+            "no_return_in_both_unions",
             "subclass_of_subclass",
             "parametrised_request_form_passed_directly",
         ],
@@ -192,10 +198,43 @@ class TestGetFormsPlainRequests:
         assert get_forms(request_class) == expected
 
     @pytest.mark.doc_example
-    @pytest.mark.parametrize("success", [Never, NoReturn], ids=["never", "no_return"])
+    @pytest.mark.parametrize(
+        "success",
+        [Never, NoReturn, Never | NoReturn],
+        ids=["never", "no_return", "union_of_both"],
+    )
     def test_returns_no_success_forms_for_never(self, success):
-        request_class = build_request(RequestForm[success])
-        assert get_forms(request_class) == ((), ())
+        request_class = build_request(RequestForm[success, FirstError])
+        assert get_forms(request_class) == ((), (FirstError,))
+
+    @pytest.mark.parametrize(
+        ("request_class", "expected"),
+        [
+            (
+                build_request(RequestForm[FirstSuccess | SubclassForm]),
+                ((FirstSuccess, SubclassForm), ()),
+            ),
+            (
+                build_request(RequestForm[FirstSuccess | OtherForms.FirstSuccess]),
+                ((FirstSuccess, OtherForms.FirstSuccess), ()),
+            ),
+            (
+                build_request(RequestForm[GenericForm[FirstItem] | GenericForm[SecondItem]]),
+                ((GenericForm[FirstItem], GenericForm[SecondItem]), ()),
+            ),
+        ],
+        ids=[
+            "form_and_its_subclass",
+            "different_forms_with_same_name",
+            "generic_form_filled_two_ways",
+        ],
+    )
+    def test_returns_similar_forms_separately(self, request_class, expected):
+        assert get_forms(request_class) == expected
+
+    def test_returns_form_of_both_kinds_in_each_slot(self):
+        request_class = build_request(RequestForm[SuccessAndErrorForm, SuccessAndErrorForm])
+        assert get_forms(request_class) == ((SuccessAndErrorForm,), (SuccessAndErrorForm,))
 
 
 class TestGetFormsStackedBases:
@@ -301,31 +340,6 @@ class TestGetFormsStackedBases:
         ],
     )
     def test_returns_repeated_forms_once_in_first_place(self, request_class, expected):
-        assert get_forms(request_class) == expected
-
-    @pytest.mark.parametrize(
-        ("request_class", "expected"),
-        [
-            (
-                build_request(RequestForm[FirstSuccess | SubclassForm]),
-                ((FirstSuccess, SubclassForm), ()),
-            ),
-            (
-                build_request(RequestForm[FirstSuccess | OtherForms.FirstSuccess]),
-                ((FirstSuccess, OtherForms.FirstSuccess), ()),
-            ),
-            (
-                build_request(RequestForm[GenericForm[FirstItem] | GenericForm[SecondItem]]),
-                ((GenericForm[FirstItem], GenericForm[SecondItem]), ()),
-            ),
-        ],
-        ids=[
-            "form_and_its_subclass",
-            "different_forms_with_same_name",
-            "generic_form_filled_two_ways",
-        ],
-    )
-    def test_returns_similar_forms_separately(self, request_class, expected):
         assert get_forms(request_class) == expected
 
 
