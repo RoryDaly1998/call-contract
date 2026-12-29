@@ -109,3 +109,6 @@ class ReorderedParametersRequestForm[E: ErrorForm, T, S: SuccessForm](RequestFor
 
 def build_request(*bases):
     return new_class("Request", bases)
+
+
+(ALIAS_PARAMETER,) = OneParameterAlias.__type_params__

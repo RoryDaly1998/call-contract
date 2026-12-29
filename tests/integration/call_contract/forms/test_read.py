@@ -8,6 +8,7 @@ from pydantic import BaseModel, PydanticSchemaGenerationError, ValidationError
 from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 from call_contract.forms.read import get_forms
 from tests.helpers import (
+    ALIAS_PARAMETER,
     FirstError,
     FirstItem,
     FirstSuccess,
@@ -36,7 +37,6 @@ from tests.helpers import (
     build_request,
 )
 from tests.integration.call_contract.forms.helpers import (
-    ALIAS_PARAMETER,
     FIRST_LOOP_PARAMETER,
     LIST_PARAMETER,
     SECOND_LOOP_PARAMETER,
