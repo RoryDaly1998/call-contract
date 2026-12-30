@@ -1,6 +1,16 @@
 from math import nan
 from types import NoneType
-from typing import Annotated, Any, Literal, Never, NoReturn, TypeAliasType, TypeVar, get_args
+from typing import (
+    Annotated,
+    Any,
+    ForwardRef,
+    Literal,
+    Never,
+    NoReturn,
+    TypeAliasType,
+    TypeVar,
+    get_args,
+)
 from unittest.mock import ANY, call
 
 import pytest
@@ -15,6 +25,7 @@ from call_contract.forms.read import (
     _parse_alias,
     _parse_arg,
     _remove_repeats,
+    _TypeHolder,
     _unpack_union,
     get_forms,
 )
@@ -60,6 +71,7 @@ from tests.unit.call_contract.forms.helpers import (
     ERROR_DEFAULT,
     ERROR_PARAMETER,
     FIRST_ALIAS_PARAMETER,
+    LOOPING_PARAMETER,
     NEVER_DEFAULT,
     NONE_DEFAULT,
     OTHER_D,
@@ -405,9 +417,15 @@ class TestFillGenericForm:
             pytest.param(FirstSuccess, id="form"),
             pytest.param(GenericForm[FirstItem], id="filled_generic_form"),
             pytest.param(OptionalFieldForm[NoneType], id="generic_form_filled_with_none_type"),
-            pytest.param(GenericForm[PlainAlias], id="generic_form_filled_with_type_alias"),
             pytest.param(
-                FORM_INSIDE_ITSELF, id="generic_form_filled_with_type_alias_that_names_itself"
+                GenericForm[PlainAlias],
+                id="generic_form_filled_with_type_alias",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                FORM_INSIDE_ITSELF,
+                id="generic_form_filled_with_type_alias_that_names_itself",
+                marks=pytest.mark.doc_example,
             ),
         ]
     )
@@ -420,6 +438,12 @@ class TestFillGenericForm:
 
     def test_returns_same_entry_when_nothing_to_fill(self, unfillable_entry):
         assert _fill_generic_form(unfillable_entry, {}, frozenset()) is unfillable_entry
+
+    def test_returns_same_entry_when_wrapper_of_equal_one_exists(self):
+        """pydantic reuses the wrapper of an equal type, and that wrapper holds the other type."""
+        _wrapper = _TypeHolder[Annotated[FirstSuccess, 1]]
+        entry = Annotated[FirstSuccess, True]
+        assert _fill_generic_form(entry, {}, frozenset()) is entry
 
     @pytest.mark.parametrize(
         ("entry", "type_parameters"),
@@ -754,6 +778,7 @@ class TestFillGenericForm:
                 dict[str, FirstItem],
                 id="partly_filled",
             ),
+            pytest.param(list[T], [Never], list[Never], id="never_value"),
             pytest.param(
                 list[T],
                 [None],
@@ -798,12 +823,17 @@ class TestHoldsPlaceholder:
         ("value", "expected"),
         [
             pytest.param(PLACEHOLDER, True, id="placeholder"),
+            pytest.param("PydanticRecursiveRef", False, id="string"),
+            pytest.param(PydanticRecursiveRef, False, id="form_with_same_name_as_placeholder"),
             pytest.param(PLACEHOLDER | FirstSuccess, True, id="first_in_union"),
             pytest.param(FirstSuccess | PLACEHOLDER, True, id="last_in_union"),
             pytest.param(dict[str, list[PLACEHOLDER]], True, id="inside_list_inside_dict"),
             pytest.param(Annotated[PLACEHOLDER, {"x": 1}], True, id="inside_unhashable_annotated"),
             pytest.param(OneParameterAlias[PLACEHOLDER], True, id="in_brackets_of_type_alias"),
             pytest.param(OptionalFieldForm[PLACEHOLDER], True, id="inside_generic_form"),
+            pytest.param(
+                TwoParameterForm[PLACEHOLDER, FirstItem], True, id="first_in_generic_form"
+            ),
             pytest.param(
                 TwoParameterForm[FirstItem, PLACEHOLDER], True, id="second_in_generic_form"
             ),
@@ -813,26 +843,40 @@ class TestHoldsPlaceholder:
                 id="inside_generic_form_between_lists",
             ),
             pytest.param(None, False, id="none"),
-            pytest.param("PydanticRecursiveRef", False, id="string"),
-            pytest.param(FirstSuccess, False, id="form"),
-            pytest.param(PydanticRecursiveRef, False, id="form_with_same_name_as_placeholder"),
             pytest.param(GenericForm, False, id="generic_form_without_brackets"),
             pytest.param(OptionalFieldForm[list[FirstItem]], False, id="filled_generic_form"),
+            pytest.param(SelfContainingForm[FirstItem], False, id="form_that_contains_itself"),
             pytest.param(FirstSuccess | list[SecondSuccess], False, id="union_of_form_and_list"),
-            pytest.param(PlaceholderAlias, False, id="type_alias_of_placeholder"),
-            pytest.param(FORM_INSIDE_ITSELF, False, id="form_filled_with_alias_that_names_itself"),
+            pytest.param(LOOPING_PARAMETER, False, id="type_parameter_with_placeholder_as_default"),
+            pytest.param(
+                PlaceholderAlias,
+                False,
+                id="type_alias_of_placeholder",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                FORM_INSIDE_ITSELF,
+                False,
+                id="form_filled_with_alias_that_names_itself",
+                marks=pytest.mark.doc_example,
+            ),
         ],
     )
-    def test_returns_whether_type_holds_placeholder(self, value, expected):
+    def test_returns_whether_value_holds_placeholder(self, value, expected):
         assert _holds_placeholder(value) is expected
 
 
 class TestJoinForms:
+    @pytest.mark.doc_example
+    def test_returns_never_when_there_are_no_forms(self):
+        assert _join_forms(()) is Never
+
     @pytest.mark.parametrize(
         "form",
         [
-            pytest.param(FirstItem, id="form"),
+            pytest.param(FirstItem, id="form", marks=pytest.mark.doc_example),
             pytest.param(None, id="none"),
+            pytest.param(NoneType, id="none_type"),
             pytest.param("FirstItem", id="string"),
             pytest.param((FirstItem, SecondItem), id="tuple"),
             pytest.param(Annotated[FirstItem, {"x": 1}], id="unhashable"),
@@ -842,9 +886,20 @@ class TestJoinForms:
     def test_returns_only_form_unchanged(self, form):
         assert _join_forms((form,)) is form
 
-    @pytest.mark.doc_example
-    def test_returns_never_when_there_are_no_forms(self):
-        assert _join_forms(()) is Never
+    def test_returns_first_of_equal_forms(self):
+        """Comparing with == cannot show which of two equal forms was kept."""
+        first = list[FirstItem | SecondItem]
+        assert _join_forms((first, list[SecondItem | FirstItem])) is first
+
+    @pytest.mark.parametrize(
+        ("form", "expected"),
+        [
+            pytest.param(FirstItem, FirstItem, id="form"),
+            pytest.param(None, NoneType, id="none"),
+        ],
+    )
+    def test_returns_single_type_for_form_given_twice(self, form, expected):
+        assert _join_forms((form, form)) is expected
 
     @pytest.mark.parametrize(
         ("forms", "expected"),
@@ -859,20 +914,42 @@ class TestJoinForms:
             pytest.param(
                 (FirstItem, SecondItem, int), (FirstItem, SecondItem, int), id="three_forms"
             ),
+            pytest.param(
+                (FirstSuccess, OtherForms.FirstSuccess),
+                (FirstSuccess, OtherForms.FirstSuccess),
+                id="different_forms_with_same_name",
+            ),
+            pytest.param(
+                (SuccessForm, FirstSuccess), (SuccessForm, FirstSuccess), id="base_class_and_form"
+            ),
             pytest.param((FirstItem, None), (FirstItem, NoneType), id="form_and_none"),
+            pytest.param((None, FirstItem), (NoneType, FirstItem), id="none_and_form"),
+            pytest.param((FirstItem, Any), (FirstItem, Any), id="form_and_any"),
+            pytest.param(
+                (FirstItem, "SecondItem"),
+                (FirstItem, ForwardRef("SecondItem")),
+                id="form_and_string",
+            ),
             pytest.param(
                 (Annotated[FirstItem, {"x": 1}], SecondItem),
                 (Annotated[FirstItem, {"x": 1}], SecondItem),
                 id="unhashable_and_form",
+            ),
+            pytest.param(
+                (FirstItem, FirstItem, SecondItem),
+                (FirstItem, SecondItem),
+                id="repeat_next_to_first",
+            ),
+            pytest.param(
+                (FirstItem, SecondItem, FirstItem),
+                (FirstItem, SecondItem),
+                id="repeat_further_on",
             ),
         ],
     )
     def test_returns_union_with_members_in_order_given(self, forms, expected):
         """Unions are equal in any order, so this compares their members instead."""
         assert get_args(_join_forms(forms)) == expected
-
-    def test_returns_form_given_twice_as_itself(self):
-        assert _join_forms((FirstItem, FirstItem)) is FirstItem
 
 
 class TestParseAlias:

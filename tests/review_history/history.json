@@ -4,24 +4,24 @@
     "skips": []
   },
   "tests/unit/call_contract/forms/test_read.py::TestFillGenericForm": {
-    "last_review": {"date": "2026-12-30", "commit": "bda0e91"},
+    "last_review": {"date": "2026-12-30", "commit": null},
     "skips": []
   },
   "tests/unit/call_contract/forms/test_read.py::TestHoldsPlaceholder": {
-    "last_review": null,
+    "last_review": {"date": "2026-12-30", "commit": null},
     "skips": []
   },
   "tests/unit/call_contract/forms/test_read.py::TestJoinForms": {
-    "last_review": null,
+    "last_review": {"date": "2026-12-30", "commit": null},
     "skips": []
   },
   "tests/unit/call_contract/forms/test_read.py::TestParseAlias": {
     "last_review": {"date": "2026-12-30", "commit": "bda0e91"},
-    "skips": []
+    "skips": ["2026-12-30"]
   },
   "tests/unit/call_contract/forms/test_read.py::TestParseArg": {
     "last_review": {"date": "2026-12-30", "commit": "bda0e91"},
-    "skips": []
+    "skips": ["2026-12-30"]
   },
   "tests/unit/call_contract/forms/test_read.py::TestRemoveRepeats": {
     "last_review": {"date": "2026-12-30", "commit": "bda0e91"},
@@ -33,7 +33,7 @@
   },
   "tests/unit/call_contract/test_exceptions.py::TestContractError": {
     "last_review": null,
-    "skips": []
+    "skips": ["2026-12-30"]
   },
   "tests/integration/call_contract/forms/test_read.py::TestGetFormsPlainRequests": {
     "last_review": {"date": "2026-12-30", "commit": "fa51b4c"},
@@ -45,42 +45,42 @@
   },
   "tests/integration/call_contract/forms/test_read.py::TestGetFormsDefaults": {
     "last_review": {"date": "2026-12-30", "commit": "fa51b4c"},
-    "skips": []
+    "skips": ["2026-12-30"]
   },
   "tests/integration/call_contract/forms/test_read.py::TestGetFormsOtherBases": {
     "last_review": {"date": "2026-12-30", "commit": "fa51b4c"},
     "skips": []
   },
   "tests/integration/call_contract/forms/test_read.py::TestGetFormsGenericForms": {
-    "last_review": {"date": "2026-12-30", "commit": "fa51b4c"},
+    "last_review": {"date": "2026-12-30", "commit": null},
     "skips": []
   },
   "tests/integration/call_contract/forms/test_read.py::TestGetFormsNoneInGenericForms": {
     "last_review": {"date": "2026-12-30", "commit": "fa51b4c"},
-    "skips": []
+    "skips": ["2026-12-30"]
   },
   "tests/integration/call_contract/forms/test_read.py::TestGetFormsAliases": {
     "last_review": {"date": "2026-12-30", "commit": "fa51b4c"},
     "skips": []
   },
   "tests/integration/call_contract/forms/test_read.py::TestGetFormsAliasParameters": {
-    "last_review": {"date": "2026-12-30", "commit": "fa51b4c"},
+    "last_review": {"date": "2026-12-30", "commit": null},
     "skips": []
   },
   "tests/integration/call_contract/forms/test_read.py::TestGetFormsAliasesWithGenericForms": {
     "last_review": {"date": "2026-12-30", "commit": "fa51b4c"},
-    "skips": []
+    "skips": ["2026-12-30"]
   },
   "tests/integration/call_contract/forms/test_read.py::TestGetFormsFormValidation": {
     "last_review": {"date": "2026-12-30", "commit": "fa51b4c"},
-    "skips": []
+    "skips": ["2026-12-30"]
   },
   "tests/integration/call_contract/forms/test_read.py::TestGetFormsValuesThatAreNotForms": {
     "last_review": {"date": "2026-12-30", "commit": "fa51b4c"},
-    "skips": []
+    "skips": ["2026-12-30"]
   },
   "tests/integration/call_contract/forms/test_read.py::TestGetFormsErrors": {
-    "last_review": {"date": "2026-12-30", "commit": "fa51b4c"},
+    "last_review": {"date": "2026-12-30", "commit": null},
     "skips": []
   }
 }

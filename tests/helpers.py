@@ -1,5 +1,5 @@
 from types import NoneType, new_class
-from typing import Never, TypedDict
+from typing import Never, NoReturn, TypedDict
 
 from pydantic import BaseModel
 
@@ -14,7 +14,7 @@ type TwoParameterAlias[A, B] = A | B
 
 class EqualToOtherClasses(type(BaseModel)):
     def __eq__(cls, other):
-        return cls is other or other is BaseModel or other is NoneType
+        return any(other is value for value in (cls, BaseModel, Never, NoneType, NoReturn))
 
     __hash__ = type.__hash__
 

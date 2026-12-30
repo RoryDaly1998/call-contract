@@ -77,7 +77,8 @@ class LoopingDefaultRequestForm[T = GenericForm[T]](RequestForm[GenericForm[T]])
     pass
 
 
-PLACEHOLDER = LoopingDefaultRequestForm.__pydantic_generic_metadata__["parameters"][0].__default__
+(LOOPING_PARAMETER,) = LoopingDefaultRequestForm.__pydantic_generic_metadata__["parameters"]
+PLACEHOLDER = LOOPING_PARAMETER.__default__
 
 
 ### HELPERS FOR TestParseAlias ###
