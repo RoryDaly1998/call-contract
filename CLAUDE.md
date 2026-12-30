@@ -1,6 +1,6 @@
 # call-contract
 
-**Status:** building v0. **Last updated:** 2026-12-29.
+**Status:** building v0. **Last updated:** 2026-12-30.
 
 call-contract is a Python library that describes an external API call as one class, its contract: the request it sends, the success response it expects, and every error the API can return, including errors inside a 200 response.
 
@@ -18,5 +18,6 @@ call-contract is a Python library that describes an external API call as one cla
 - **Write for Python 3.15.** The supported floor is lowered later, so don't lower it while building.
 - **Public types must work in pyright, mypy and ty.** The project itself is checked with ty, but users run all three.
 - **Follow these skills:** `python-coding-standards` for code, `python-test-writing-and-refactoring` for tests and `documentation-writing` for docs.
+- **Keep [tests/review_history/history.json](tests/review_history/history.json) up to date.** It records when each test class was last reviewed. Update it yourself, following [review_doc.md](tests/review_history/review_doc.md), when a test review finishes, when its changes are committed, when the user skips a changed class, and when a test class is added, renamed or deleted.
 - **Run tools through uv,** such as `uv run pytest` and `uv run ty check`.
 - **Don't read `.env` files.** A hook blocks them, because they can hold secrets.

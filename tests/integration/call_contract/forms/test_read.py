@@ -2112,6 +2112,6 @@ class TestGetFormsErrors:
         ],
     )
     def test_pydantic_raises_recursion_error_for_looping_default(self, define_request_form):
-        """pydantic rejects this class when it is defined, so get_forms never has to handle it."""
+        """pydantic fails before the request form exists, so get_forms never has to handle it."""
         with pytest.raises(RecursionError, match="maximum recursion depth exceeded"):
             define_request_form()

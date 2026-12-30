@@ -742,8 +742,8 @@ class UnionLoopRequestForm[S: SuccessForm = S | FirstSuccess](RequestForm[S]):
     pass
 
 
-def define_request_form_with_looping_default_inside_list():
-    class LoopRequestForm[T = GenericForm[list[T]]](RequestForm[GenericForm[list[T]]]): ...
+def define_request_form_with_looping_default_inside_list[T = GenericForm[list[T]]]():
+    return RequestForm[GenericForm[list[T]]]
 
 
 def define_request_form_with_looping_field():
