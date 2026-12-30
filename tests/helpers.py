@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 
 type AllDefaultsAlias[A = FirstError] = A | SharedError
+type FormInsideItselfAlias = GenericForm[FormInsideItselfAlias]
 type OneParameterAlias[A] = A | SharedError
 type PlainAlias = FirstSuccess | SecondSuccess
 type TwoParameterAlias[A, B] = A | B
@@ -39,6 +40,10 @@ class GenericClass[T]:
 class GenericForm[T](SuccessForm):
     total_count: int
     items: list[T]
+
+
+class GenericFormSubclass[T](GenericForm[T]):
+    pass
 
 
 class GenericModel[T](BaseModel):
@@ -113,3 +118,4 @@ def build_request(*bases):
 
 
 (ALIAS_PARAMETER,) = OneParameterAlias.__type_params__
+FORM_INSIDE_ITSELF = FormInsideItselfAlias.__value__

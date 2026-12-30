@@ -86,3 +86,16 @@ The target is a contract with a JSON body, one success form and one error form, 
 ## 3. After v0
 
 These are out of scope for v0 (§2, §13), and nothing in the steps above should wait for them: async calls, file uploads, streaming, receiving requests, shorter markers and generating contracts. Keeping matching free of httpx2 from step 2 is what keeps async a small addition.
+
+**Investigate tools that find gaps in the tests.** Nothing is decided yet. Coverage shows that a line ran, not that a test would notice it going wrong, and these tools check more than that. There are two kinds:
+
+- **Property-based testing: Hypothesis.** You state a rule that should always hold, and it generates inputs that try to break it. Matching (step 2) is the likeliest place for it, with a rule such as "any response body gives a form or a documented error".
+- **Mutation testing.** It makes small mistakes in the code, one at a time, and lists the ones that no test catches. `forms/read.py` is a good file to try first. Check that the tool can read `type X = ...` and `class A[T]`, and how long it takes on Windows.
+
+| Mutation testing tool | What we know so far (looked up 2026-12-29) |
+|---|---|
+| mutmut | The simplest to start with, and actively maintained. Lists Python 3.15 as supported. Slower on Windows, where it starts a new process for every mistake |
+| cosmic-ray | Actively maintained. Takes more setting up, but can share the work between machines |
+| pytest-gremlins | Newer. A pytest plugin |
+| fest, fermut | Newer, and written in Rust. Their makers say they are faster, but we have not checked |
+| mutatest, MutPy | Largely unmaintained, so not recommended |

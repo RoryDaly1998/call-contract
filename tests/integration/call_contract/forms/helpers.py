@@ -10,6 +10,7 @@ from tests.helpers import (
     FirstSuccess,
     FixedSuccessRequestForm,
     GenericForm,
+    GenericFormSubclass,
     GenericModel,
     OneParameterAlias,
     OptionalFieldForm,
@@ -286,10 +287,6 @@ class GenericFormDefaultRequestForm[
     pass
 
 
-class GenericFormSubclass[T](GenericForm[T]):
-    pass
-
-
 class GenericFormSubclassRequestForm[T](RequestForm[GenericFormSubclass[T]]):
     pass
 
@@ -456,12 +453,6 @@ class EveryFeatureLayerRequestForm[T = FirstItem, E: ErrorForm = Never](
 
 class RepeatThroughAliasRequestForm[T](RequestForm[GenericFormAlias[T] | GenericForm[FirstItem]]):
     pass
-
-
-### HELPERS FOR TestGetFormsFormValidation ###
-
-
-type FormInsideItselfAlias = GenericForm[FormInsideItselfAlias]
 
 
 ### HELPERS FOR TestGetFormsValuesThatAreNotForms ###
