@@ -9,6 +9,7 @@ from tests.helpers import (
     FirstItem,
     FirstSuccess,
     FixedSuccessRequestForm,
+    GenericClass,
     GenericForm,
     GenericFormSubclass,
     GenericModel,
@@ -42,6 +43,7 @@ type DefaultLoopAlias[A = DefaultLoopAlias] = A | FirstError
 type ErrorAlias = FirstError | SecondError
 type GenericFormAlias[I] = GenericForm[I] | SecondSuccess
 type ItemAlias[I] = I | SecondItem
+type MissingDefaultAlias[A = TypeCheckingOnlyForm] = A
 type NeverAlias = Never
 type SuccessAlias[A] = A | SecondSuccess
 
@@ -58,12 +60,20 @@ class EarlierParameterInFormRequestForm[T, S: SuccessForm = GenericForm[T]](Requ
     pass
 
 
+class FieldsModel(BaseModel):
+    page: int = 1
+
+
 class FormItemRequestForm[T](RequestForm[GenericForm[OptionalFieldForm[T]]]):
     pass
 
 
 class GenericErrorForm[T](ErrorForm):
     detail: T
+
+
+class GenericErrorFormRequestForm[T](RequestForm[FirstSuccess, GenericErrorForm[T]]):
+    pass
 
 
 class GenericFormRequestForm[T](RequestForm[GenericForm[T], SharedError]):
@@ -75,6 +85,10 @@ class ListItemRequestForm[T](RequestForm[GenericForm[list[T]]]):
 
 
 class MissingDefaultRequestForm[S: SuccessForm = TypeCheckingOnlyForm](RequestForm[S]):
+    pass
+
+
+class NestedNoneUnionRequestForm[T](RequestForm[OptionalFieldForm[list[T | None]]]):
     pass
 
 
@@ -134,6 +148,11 @@ class NonGenericRequestForm(SharedErrorRequestForm[FirstSuccess]):
     pass
 
 
+class OtherRequestForms:
+    class RequestForm[S: SuccessForm, E: ErrorForm = Never](RequestForm[S, E | SharedError]):
+        pass
+
+
 class RequestWithFields(FieldsRequestForm[FirstSuccess, FirstError]):
     title: str
 
@@ -189,6 +208,13 @@ class NoReturnDefaultRequestForm[S: SuccessForm, E: ErrorForm = NoReturn](
     pass
 
 
+class OuterDefaultsRequestForm[
+    S: SuccessForm = SecondSuccess,
+    E: ErrorForm = SharedError,
+](AllDefaultsRequestForm[S, E]):
+    pass
+
+
 class SharedDefaultsRequestForm[
     E1: ErrorForm = FirstError,
     E2: ErrorForm = E1,
@@ -203,6 +229,12 @@ class UnionDefaultRequestForm[S: SuccessForm, E: ErrorForm = FirstError | Second
     pass
 
 
+class UnionNamingParameterRequestForm[E1: ErrorForm = FirstError, E2: ErrorForm = SecondError | E1](
+    RequestForm[FirstSuccess, E2]
+):
+    pass
+
+
 class UnrelatedParameterRequestForm[X, E: ErrorForm = Never](FixedSuccessRequestForm[E]):
     pass
 
@@ -210,16 +242,34 @@ class UnrelatedParameterRequestForm[X, E: ErrorForm = Never](FixedSuccessRequest
 ### HELPERS FOR TestGetFormsOtherBases ###
 
 
+class DefaultFromOuterRequestForm[E: ErrorForm = OUTER_PARAMETER](
+    RequestForm[FirstSuccess, E | SharedError]
+):
+    pass
+
+
+class BareBaseRequestForm[X](GenericModel[X], DefaultFromOuterRequestForm):
+    pass
+
+
 class DefaultedGenericModel[T = ThirdError](BaseModel):
     cursor: T | None = None
 
 
-class FieldsModel(BaseModel):
-    page: int = 1
+class DefaultErrorRequestForm[E: ErrorForm = FirstError](
+    RequestForm[FirstSuccess, E | SharedError]
+):
+    pass
 
 
 class FieldsModelRequestForm[S: SuccessForm, E: ErrorForm = Never](
     FieldsModel, SharedErrorRequestForm[S, E]
+):
+    pass
+
+
+class GenericClassRequestForm[S: SuccessForm, E: ErrorForm = Never](
+    GenericClass[E], SharedErrorRequestForm[S, E]
 ):
     pass
 
@@ -236,9 +286,17 @@ class GenericModelLastRequestForm[S: SuccessForm, E: ErrorForm = Never](
     pass
 
 
+class OuterParameterRequestForm[A: ErrorForm = FirstError](BareBaseRequestForm[int]):
+    pass
+
+
 class PlainClassRequestForm[S: SuccessForm, E: ErrorForm = Never](
     PlainClass, SharedErrorRequestForm[S, E]
 ):
+    pass
+
+
+class SameNameBareBaseRequestForm[E: ErrorForm](GenericModel[E], DefaultErrorRequestForm):
     pass
 
 
@@ -248,6 +306,9 @@ class SharedParameterRequestForm[S: SuccessForm, E: ErrorForm](
     pass
 
 
+(OUTER_PARAMETER,) = OuterParameterRequestForm.__pydantic_generic_metadata__["parameters"]
+
+
 ### HELPERS FOR TestGetFormsGenericForms ###
 
 
@@ -255,7 +316,20 @@ class BareFormDefaultRequestForm[T: SuccessForm = DefaultedGenericForm](RequestF
     pass
 
 
+class BareFormSubclass(DefaultedGenericForm):
+    pass
+
+
 class BothSlotsRequestForm[T](RequestForm[GenericForm[T], GenericErrorForm[T]]):
+    pass
+
+
+class ChainedDefaultsForm[A = FirstItem, B = A](SuccessForm):
+    first: A
+    second: B
+
+
+class DefaultItemRequestForm[T = FirstItem](RequestForm[GenericForm[T]]):
     pass
 
 
@@ -273,10 +347,6 @@ class FilledFormSubclass(GenericForm[FirstItem]):
 
 
 class FormOrGenericFormRequestForm[S: SuccessForm](RequestForm[S | GenericForm[S]]):
-    pass
-
-
-class GenericErrorFormRequestForm[T](RequestForm[FirstSuccess, GenericErrorForm[T]]):
     pass
 
 
@@ -342,7 +412,7 @@ class NestedNoneRepeatRequestForm[T](
     pass
 
 
-class NestedNoneUnionRequestForm[T](RequestForm[OptionalFieldForm[list[T | None]]]):
+class NoneDefaultInsideListRequestForm[T = None](RequestForm[GenericForm[list[T]]]):
     pass
 
 
@@ -376,8 +446,9 @@ class NoneUnionRequestForm[T](RequestForm[OptionalFieldForm[T | None]]):
 
 
 type AliasOfAlias = ThirdError | ErrorAlias
+type AliasOfOneAlias = ErrorAlias
 type AliasOfSameNameAlias = SameNameAliases.ErrorAlias | SecondSharedError
-type NeverInUnionAlias = Never | FirstError
+type NeverAndNoReturnAlias = Never | FirstError | NoReturn
 type NoReturnAlias = NoReturn
 type RepeatingAlias = ErrorAlias | AliasOfAlias
 
@@ -385,6 +456,10 @@ type RepeatingAlias = ErrorAlias | AliasOfAlias
 class AliasDefaultRequestForm[E: ErrorForm = ThirdError | ErrorAlias](
     RequestForm[FirstSuccess, E | SharedError]
 ):
+    pass
+
+
+class AliasInBracketsRequestForm[E: ErrorForm = Never](RequestForm[FirstSuccess, E | AliasOfAlias]):
     pass
 
 
@@ -400,6 +475,7 @@ type NeverDefaultAlias[A = Never] = A | SharedError
 type OuterAlias[A] = TwoParameterAlias[A, SecondError] | ThirdError
 type SwappedAlias[A, B] = TwoParameterAlias[B, A]
 type ThreeParameterAlias[A, B, C] = SharedError | C | A | B | SecondSharedError
+type UnusedFirstParameterAlias[A, B] = B
 type UnusedParameterAlias[A] = FirstError
 
 
@@ -411,11 +487,14 @@ class AliasRequestForm[S: SuccessForm, E: ErrorForm = Never](RequestForm[S, OneP
 
 
 type AliasInFormInAlias[I] = GenericFormAlias[ItemAlias[I]]
+type AliasOfFormWithAlias[I] = GenericForm[ItemAlias[I]]
+type BareFormBesideParameterAlias[T] = GenericForm[T] | DefaultedGenericForm
 type DefaultedGenericFormAlias = DefaultedGenericForm
 type FormDefaultAlias[I = FirstItem, A = GenericForm[I]] = A | SecondSuccess
 type GenericErrorFormAlias[I] = GenericErrorForm[I] | SharedError
 type ItemsAlias = FirstItem | SecondItem
 type NoneAlias[I] = I | None
+type NoneUnionFormAlias[I] = OptionalFieldForm[I | None]
 type PartlyFilledFormAlias[A, B] = ThreeParameterForm[B, FirstItem, A]
 type RecursiveItemAlias = FirstItem | list[RecursiveItemAlias]
 type SeveralFormsAlias[A, B] = (
@@ -461,6 +540,7 @@ class RepeatThroughAliasRequestForm[T](RequestForm[GenericFormAlias[T] | Generic
 type AliasOfNone = None
 type StringAlias = "FirstError"
 type UnhashableAlias = list[Annotated[FirstError, {"x": 1}]]
+type WrittenOutAlias = GenericForm[WrittenOutAlias]
 
 
 class GenericModelRequestForm[T](RequestForm[GenericModel[T]]):
@@ -491,17 +571,21 @@ class UnhashableDefaultRequestForm[E: ErrorForm = Annotated[FirstError, {"x": 1}
 ### HELPERS FOR TestGetFormsErrors ###
 
 
+type BareFormWithParameterAlias[T] = GenericForm
 type BareGenericFormAlias = GenericForm
 type GrowingLoopAlias[A] = GrowingLoopAlias[A | FirstError] | SecondError
 type LeadsIntoLoopAlias = SelfLoopAlias | ThirdError
 type MissingAlias = TypeCheckingOnlyForm | FirstSuccess
+type MissingWithParameterAlias[A] = TypeCheckingOnlyForm | A
 type OtherStepLoopAlias = TwoStepLoopAlias | SecondError
 type SecondStepLoopAlias = ThirdStepLoopAlias | SecondError
 type SelfLoopAlias = SelfLoopAlias | FirstError
+type SelfLoopDefaultAlias[A = A] = A | FirstError
 type ThirdStepLoopAlias = ThirdError | ThreeStepLoopAlias
 type ThreeStepLoopAlias = SecondStepLoopAlias | FirstError
 type TooManyValuesInsideAlias[A] = OneParameterAlias[A, A]
 type TooManyValuesLoopAlias[A] = TooManyValuesLoopAlias[A, A] | FirstError
+type TwoParameterFormAlias[A, B] = TwoParameterForm[A, B]
 type TwoStepLoopAlias = OtherStepLoopAlias | FirstError
 type UndeclaredParameterAlias = UNDECLARED_PARAMETER | FirstError
 
@@ -554,6 +638,10 @@ class UnfilledDefaultRequestForm[A: SuccessForm, B: SuccessForm = A](RequestForm
     pass
 
 
+class UnfilledFormSubclass(GenericForm):
+    pass
+
+
 class UnfilledThenLoopRequestForm[S: SuccessForm, E: ErrorForm = E](RequestForm[S, E]):
     pass
 
@@ -567,7 +655,5 @@ def define_request_form_with_looping_field():
         body: X
 
 
-FIRST_LOOP_PARAMETER, SECOND_LOOP_PARAMETER, THIRD_LOOP_PARAMETER = (
-    ThreeStepLoopRequestForm.__pydantic_generic_metadata__["parameters"]
-)
+_, LOOP_PARAMETER, _ = ThreeStepLoopRequestForm.__pydantic_generic_metadata__["parameters"]
 (UNDECLARED_PARAMETER,) = UndeclaredParameterRequestForm.__pydantic_generic_metadata__["parameters"]
