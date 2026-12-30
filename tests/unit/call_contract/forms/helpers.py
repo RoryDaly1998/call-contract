@@ -5,7 +5,6 @@ from pydantic import BaseModel
 
 from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 from tests.helpers import (
-    AllDefaultsAlias,
     FirstError,
     FirstSuccess,
     GenericForm,
@@ -21,6 +20,10 @@ from tests.helpers import (
 ################################
 
 
+class EarlierParameterDefault[A, B = A]:
+    pass
+
+
 class TypeParameters[
     T,
     U,
@@ -33,6 +36,7 @@ class TypeParameters[
     pass
 
 
+EARLIER_PARAMETER, EARLIER_PARAMETER_DEFAULT = EarlierParameterDefault.__type_params__
 T, U, D, ERROR_DEFAULT, NEVER_DEFAULT, NONE_DEFAULT, ALIAS_DEFAULT = (
     TypeParameters.__pydantic_generic_metadata__["parameters"]
 )
@@ -92,15 +96,10 @@ def fill_alias(alias, *values):
     return GenericAlias(alias, values)
 
 
-(DEFAULT_ALIAS_PARAMETER,) = AllDefaultsAlias.__type_params__
 FIRST_ALIAS_PARAMETER, SECOND_ALIAS_PARAMETER = TwoParameterAlias.__type_params__
 
 
 ### HELPERS FOR TestParseArg ###
-
-
-class EarlierParameterDefault[A, B = A]:
-    pass
 
 
 class SameNameTypeParameters[T, D](BaseModel):
@@ -127,7 +126,6 @@ class UnionDefault[A = FirstSuccess | SecondSuccess]:
     pass
 
 
-EARLIER_PARAMETER, EARLIER_PARAMETER_DEFAULT = EarlierParameterDefault.__type_params__
 OTHER_T, OTHER_D = SameNameTypeParameters.__pydantic_generic_metadata__["parameters"]
 SELF_LOOP = SelfLoop.__type_params__[0]
 THREE_STEP_CHAIN_END = ThreeStepChain.__type_params__[2]

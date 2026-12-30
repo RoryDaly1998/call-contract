@@ -146,6 +146,10 @@ def _holds_placeholder(value: object) -> bool:
     metadata = getattr(value, "__pydantic_generic_metadata__", None)
     args = metadata["args"] if metadata else get_args(value)
 
+    # Callable gives its parameters as a plain list, which get_args can't look inside.
+    if isinstance(value, list):
+        args = value
+
     # Search through every layer.
     return any(_holds_placeholder(arg) for arg in args)
 
@@ -209,10 +213,13 @@ def _parse_alias(
 
     arg_list = [_parse_arg(arg, param_map, already_seen) for arg in get_args(entry)]
 
-    # Start from the caller's map, in case the alias is written inside a generic class and uses
-    # that class's type parameters. The alias's own go last, so the values in its brackets win.
-    # strict=False because values can be left out, and those type parameters take their default.
-    alias_map = {**param_map, **dict(zip(type_params, arg_list, strict=False))}
+    # An alias written inside a generic class can use that class's type parameters, so the caller's
+    # values are kept. Any for the alias's own type parameters are removed, or one left out of the
+    # brackets would take the caller's value instead of its default.
+    outer_map = {key: forms for key, forms in param_map.items() if key not in type_params}
+
+    # Add the values in the alias's brackets. strict=False because some can be left out.
+    alias_map = {**outer_map, **dict(zip(type_params, arg_list, strict=False))}
 
     return _parse_arg(alias.__value__, alias_map, already_seen | {alias})
 

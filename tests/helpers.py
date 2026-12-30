@@ -133,4 +133,5 @@ def build_request(*bases):
 
 
 (ALIAS_PARAMETER,) = OneParameterAlias.__type_params__
+(DEFAULT_ALIAS_PARAMETER,) = AllDefaultsAlias.__type_params__
 FORM_INSIDE_ITSELF = FormInsideItselfAlias.__value__

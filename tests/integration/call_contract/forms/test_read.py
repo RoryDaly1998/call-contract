@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from operator import methodcaller
 from types import NoneType
 from typing import Annotated, Any, ForwardRef, Literal, Never, NoReturn, Union
@@ -62,6 +63,7 @@ from tests.integration.call_contract.forms.helpers import (
     AliasOfNone,
     AliasOfOneAlias,
     AliasOfSameNameAlias,
+    AliasParameterLeftOutRequestForm,
     AliasParameterRequestForm,
     AliasRequestForm,
     AllDefaultsRequestForm,
@@ -72,10 +74,13 @@ from tests.integration.call_contract.forms.helpers import (
     BareFormWithParameterAlias,
     BareGenericFormAlias,
     BothSlotsRequestForm,
+    CallableDefaultRequestForm,
     ChainedDefaultsForm,
     ChainedDefaultsRequestForm,
     DeclaredInDefaultRequestForm,
+    DefaultAliasParameterRequestForm,
     DefaultedAlias,
+    DefaultedAliasParameterRequestForm,
     DefaultedFormRequestForm,
     DefaultedGenericForm,
     DefaultedGenericFormAlias,
@@ -125,6 +130,7 @@ from tests.integration.call_contract.forms.helpers import (
     ListRepeatRequestForm,
     ListValueRequestForm,
     LoopInsideAliasBracketsRequestForm,
+    LoopInsideCallableRequestForm,
     LoopInsideFormRequestForm,
     LoopInsideListRequestForm,
     LoopInsideOtherFormRequestForm,
@@ -175,6 +181,7 @@ from tests.integration.call_contract.forms.helpers import (
     SameNameAliases,
     SameNameAsAliasParameterRequestForm,
     SameNameBareBaseRequestForm,
+    SameNameParameterInAliasRequestForm,
     SameNameParameterRequestForm,
     SameParameterTwiceRequestForm,
     SecondOrderAlias,
@@ -840,6 +847,11 @@ class TestGetFormsGenericForms:
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
+                build_request(CallableDefaultRequestForm),
+                ((OptionalFieldForm[Callable[[FirstItem], int]],), ()),
+                id="callable_default",
+            ),
+            pytest.param(
                 build_request(LoopInsideFormRequestForm[FirstItem]),
                 ((GenericForm[FirstItem],), ()),
                 id="looping_default_not_used",
@@ -1361,6 +1373,21 @@ class TestGetFormsAliasParameters:
                 build_request(AliasParameterRequestForm[Never]),
                 ((FirstSuccess,), (FirstError, SharedError)),
                 id="same_parameter_in_request_base_with_never",
+            ),
+            pytest.param(
+                build_request(DefaultAliasParameterRequestForm[SecondError]),
+                ((FirstSuccess,), (SecondError, FirstError, SharedError)),
+                id="same_parameter_in_request_base_with_value_left_out_of_alias",
+            ),
+            pytest.param(
+                build_request(DefaultedAliasParameterRequestForm[ThirdError]),
+                ((FirstSuccess,), (ThirdError, FirstError, SecondError)),
+                id="same_parameter_in_request_base_with_second_value_left_out_of_alias",
+            ),
+            pytest.param(
+                build_request(SameNameParameterInAliasRequestForm[SecondError]),
+                ((FirstSuccess,), (FirstError, SecondError, SharedError)),
+                id="undeclared_parameter_with_same_name_as_parameter_of_outer_alias",
             ),
             pytest.param(
                 build_request(UndeclaredParameterRequestForm[SecondError]),
@@ -1954,6 +1981,11 @@ class TestGetFormsErrors:
                 id="unfilled_alias_parameter_used_outside_its_alias",
             ),
             pytest.param(
+                build_request(AliasParameterLeftOutRequestForm[SecondError]),
+                "Type parameter A is left unfilled",
+                id="unfilled_alias_parameter_that_request_base_also_lists",
+            ),
+            pytest.param(
                 build_request(SelfLoopRequestForm),
                 "type parameter S leads back to itself",
                 id="default_loop_self",
@@ -2010,6 +2042,11 @@ class TestGetFormsErrors:
                 build_request(LoopInsideListRequestForm),
                 "type parameter T leads back to itself",
                 id="default_loop_through_form_the_base_lists_in_list",
+            ),
+            pytest.param(
+                build_request(LoopInsideCallableRequestForm),
+                "type parameter T leads back to itself",
+                id="default_loop_through_form_the_base_lists_in_callable",
             ),
             pytest.param(
                 build_request(LoopInsideOtherFormRequestForm),

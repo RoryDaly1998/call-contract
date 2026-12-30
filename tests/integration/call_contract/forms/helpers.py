@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from types import NoneType
 from typing import TYPE_CHECKING, Annotated, Never, NoReturn, TypedDict
 
@@ -6,6 +7,7 @@ from pydantic import BaseModel
 from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 from tests.helpers import (
     ALIAS_PARAMETER,
+    DEFAULT_ALIAS_PARAMETER,
     AllDefaultsAlias,
     FirstError,
     FirstItem,
@@ -350,6 +352,10 @@ class BothSlotsRequestForm[T](RequestForm[GenericForm[T], GenericErrorForm[T]]):
     pass
 
 
+class CallableDefaultRequestForm[T = Callable[[FirstItem], int]](RequestForm[OptionalFieldForm[T]]):
+    pass
+
+
 class ChainedDefaultsForm[A = FirstItem, B = A](SuccessForm):
     first: A
     second: B
@@ -528,11 +534,13 @@ class SameNameAliases:
 ### HELPERS FOR TestGetFormsAliasParameters ###
 
 
+type AliasOfSameNameParameterAlias[A] = A | SameNameParameterAlias
 type AliasOfUndeclaredDefaultAlias = UndeclaredDefaultAlias[SharedError] | ThirdError
 type EarlierDefaultAlias[A, B = OneParameterAlias[A]] = B | ThirdError
 type NeverDefaultAlias[A = Never] = A | SharedError
 type OuterAlias[A] = TwoParameterAlias[A, SecondError] | ThirdError
 type ReorderedUnionAlias[A] = A | SharedError
+type SameNameParameterAlias = SAME_NAME_PARAMETER | SharedError
 type SecondOrderAlias = ReorderedUnionAlias[SecondError | FirstError]
 type SwappedAlias[A, B] = TwoParameterAlias[B, A]
 type ThreeParameterAlias[A, B, C] = SharedError | C | A | B | SecondSharedError
@@ -559,6 +567,21 @@ class DeclaredInDefaultRequestForm[E: ErrorForm = FirstError, F = OneParameterAl
     pass
 
 
+class DefaultAliasParameterRequestForm(
+    RequestForm[FirstSuccess, DEFAULT_ALIAS_PARAMETER | AllDefaultsAlias]
+):
+    pass
+
+
+_, DEFAULTED_PARAMETER = DefaultedAlias.__type_params__
+
+
+class DefaultedAliasParameterRequestForm(
+    RequestForm[FirstSuccess, DEFAULTED_PARAMETER | DefaultedAlias[FirstError]]
+):
+    pass
+
+
 class FirstOrderRequest(RequestForm[FirstSuccess, ReorderedUnionAlias[FirstError | SecondError]]):
     pass
 
@@ -571,6 +594,12 @@ class InnerAliasDefaultRequestForm[E: ErrorForm = FirstError, F = INNER_ALIAS](
 
 class SameNameAsAliasParameterRequestForm[A: ErrorForm](
     RequestForm[FirstSuccess, A | AllDefaultsAlias]
+):
+    pass
+
+
+class SameNameParameterInAliasRequestForm[A: ErrorForm](
+    RequestForm[FirstSuccess, AliasOfSameNameParameterAlias[FirstError]]
 ):
     pass
 
@@ -592,6 +621,9 @@ class UndeclaredInOtherBaseRequestForm[E: ErrorForm](
 
 
 INNER_ALIAS = vars(InnerAliasDefaultRequestForm)["InnerAlias"]
+(SAME_NAME_PARAMETER,) = SameNameParameterInAliasRequestForm.__pydantic_generic_metadata__[
+    "parameters"
+]
 (UNDECLARED_DEFAULT_PARAMETER,) = UndeclaredDefaultRequestForm.__pydantic_generic_metadata__[
     "parameters"
 ]
@@ -728,6 +760,12 @@ class AliasLoopDefaultRequestForm[S: SuccessForm = SelfLoopAlias](RequestForm[S]
     pass
 
 
+class AliasParameterLeftOutRequestForm(
+    RequestForm[FirstSuccess, ALIAS_PARAMETER | OneParameterAlias]
+):
+    pass
+
+
 class GenericFormLoopRequestForm[S: SuccessForm = GenericForm[S]](RequestForm[S]):
     pass
 
@@ -741,6 +779,12 @@ class ListLoopRequestForm[S = list[S]](RequestForm[S]):
 
 
 class LoopInsideAliasBracketsRequestForm[T = SuccessAlias[GenericForm[T]]](
+    RequestForm[GenericForm[T]]
+):
+    pass
+
+
+class LoopInsideCallableRequestForm[T = Callable[[FirstItem, GenericForm[T]], int]](
     RequestForm[GenericForm[T]]
 ):
     pass

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from math import nan
 from types import NoneType
 from typing import (
@@ -31,6 +32,7 @@ from call_contract.forms.read import (
 )
 from tests.helpers import (
     ALIAS_PARAMETER,
+    DEFAULT_ALIAS_PARAMETER,
     FORM_INSIDE_ITSELF,
     AllDefaultsAlias,
     FirstError,
@@ -65,7 +67,6 @@ from tests.helpers import (
 )
 from tests.unit.call_contract.forms.helpers import (
     ALIAS_DEFAULT,
-    DEFAULT_ALIAS_PARAMETER,
     EARLIER_PARAMETER,
     EARLIER_PARAMETER_DEFAULT,
     ERROR_DEFAULT,
@@ -842,6 +843,10 @@ class TestHoldsPlaceholder:
                 True,
                 id="inside_generic_form_between_lists",
             ),
+            pytest.param(
+                Callable[[FirstItem, PLACEHOLDER], int], True, id="inside_parameters_of_callable"
+            ),
+            pytest.param(Callable[[FirstItem], int], False, id="callable_without_placeholder"),
             pytest.param(None, False, id="none"),
             pytest.param(GenericForm, False, id="generic_form_without_brackets"),
             pytest.param(OptionalFieldForm[list[FirstItem]], False, id="filled_generic_form"),
@@ -1174,6 +1179,36 @@ class TestParseAlias:
         parse_arg.assert_called_with(
             OneParameterAlias.__value__, {ALIAS_PARAMETER: (FirstError,)}, ANY
         )
+
+    @pytest.mark.parametrize(
+        ("entry", "param_map", "expected"),
+        [
+            pytest.param(
+                AllDefaultsAlias,
+                {T: (ThirdError,), DEFAULT_ALIAS_PARAMETER: (SecondError,)},
+                {T: (ThirdError,)},
+                id="without_brackets",
+            ),
+            pytest.param(
+                TwoParameterAlias[FirstError],
+                {SECOND_ALIAS_PARAMETER: (SecondError,), T: (ThirdError,)},
+                {T: (ThirdError,), FIRST_ALIAS_PARAMETER: (FirstError,)},
+                id="second_left_out_of_brackets",
+            ),
+            pytest.param(
+                OneParameterAlias[FirstError],
+                {EARLIER_PARAMETER: (SecondError,)},
+                {EARLIER_PARAMETER: (SecondError,), ALIAS_PARAMETER: (FirstError,)},
+                id="other_type_parameter_with_same_name_kept",
+            ),
+        ],
+    )
+    def test_calls_parse_arg_on_definition_without_map_values_of_own_type_parameters_left_out(
+        self, parse_arg, entry, param_map, expected
+    ):
+        """One left out must take its default, not a value the map holds from outside the alias."""
+        _parse_alias(entry, param_map, frozenset())
+        parse_arg.assert_called_with(entry.__value__, expected, ANY)
 
     def test_leaves_param_map_unchanged(self, parse_arg):
         """The caller uses the same map for its other entries, so a change would affect them."""
