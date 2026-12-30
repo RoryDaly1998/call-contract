@@ -2,8 +2,6 @@ import pytest
 
 from call_contract.exceptions import ContractError
 
-pytestmark = pytest.mark.unit
-
 
 class TestContractError:
     @pytest.mark.doc_example

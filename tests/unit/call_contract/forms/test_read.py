@@ -79,8 +79,6 @@ from tests.unit.call_contract.forms.helpers import (
     fill_alias,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.fixture
 def parse_arg(mocker):
@@ -94,79 +92,95 @@ class TestGetForms:
     def remove_repeats(self, mocker):
         return mocker.patch("call_contract.forms.read._remove_repeats")
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("request_class", "slots"),
         [
-            (RequestForm[FirstSuccess, FirstError], [FirstSuccess, FirstError]),
-            (
+            pytest.param(
+                RequestForm[FirstSuccess, FirstError],
+                [FirstSuccess, FirstError],
+                id="request_form_passed_directly",
+            ),
+            pytest.param(
                 build_request(PlainClass, RequestForm[FirstSuccess, FirstError]),
                 [FirstSuccess, FirstError],
+                id="plain_class_base",
+                marks=pytest.mark.doc_example,
             ),
-            (
+            pytest.param(
                 build_request(OtherClasses.RequestForm, RequestForm[FirstSuccess, FirstError]),
                 [FirstSuccess, FirstError],
+                id="plain_class_base_with_same_name_as_request_form",
             ),
-            (
+            pytest.param(
                 build_request(GenericClass[int], RequestForm[FirstSuccess, FirstError]),
                 [FirstSuccess, FirstError],
+                id="generic_class_base",
             ),
-            (
+            pytest.param(
                 build_request(GenericModel[int], RequestForm[FirstSuccess, FirstError]),
                 [FirstSuccess, FirstError],
+                id="pydantic_class_base",
+                marks=pytest.mark.doc_example,
             ),
-            (
+            pytest.param(
                 build_request(RequestForm[FirstSuccess, FirstError], GenericModel[int]),
                 [FirstSuccess, FirstError],
+                id="pydantic_class_base_after_request_form",
+                marks=pytest.mark.doc_example,
             ),
-            (
+            pytest.param(
                 build_request(SharedErrorRequestForm),
                 [SUCCESS_PARAMETER, ERROR_PARAMETER | SharedError],
+                id="one_base_without_brackets",
             ),
-            (
+            pytest.param(
                 build_request(build_request(build_request(SharedErrorRequestForm))),
                 [SUCCESS_PARAMETER, ERROR_PARAMETER | SharedError],
+                id="several_bases_without_brackets",
             ),
-            (build_request(RequestForm[FirstSuccess, FirstError]), [FirstSuccess, FirstError]),
-            (
+            pytest.param(
+                build_request(RequestForm[FirstSuccess, FirstError]),
+                [FirstSuccess, FirstError],
+                id="one_form_each",
+            ),
+            pytest.param(
                 build_request(RequestForm[FirstSuccess | SecondSuccess, FirstError | SecondError]),
                 [FirstSuccess | SecondSuccess, FirstError | SecondError],
+                id="several_forms_each",
             ),
-            (
+            pytest.param(
                 build_request(RequestForm[PlainAlias, OneParameterAlias[FirstError]]),
                 [PlainAlias, OneParameterAlias[FirstError]],
+                id="type_aliases",
             ),
-            (build_request(RequestForm[FirstSuccess, FirstSuccess]), [FirstSuccess, FirstSuccess]),
-            (build_request(RequestForm[None, list[FirstError]]), [None, list[FirstError]]),
-            (
+            pytest.param(
+                build_request(RequestForm[FirstSuccess, FirstSuccess]),
+                [FirstSuccess, FirstSuccess],
+                id="same_form_in_both_slots",
+            ),
+            pytest.param(
+                build_request(RequestForm[None, list[FirstError]]),
+                [None, list[FirstError]],
+                id="values_that_are_not_forms",
+            ),
+            pytest.param(
                 build_request(RequestForm[(FirstSuccess, SecondSuccess), "FirstError"]),
                 [(FirstSuccess, SecondSuccess), "FirstError"],
+                id="tuple_and_string",
             ),
-            (
+            pytest.param(
                 build_request(
                     RequestForm[Annotated[FirstSuccess, {"x": 1}], Annotated[FirstError, {"x": 1}]]
                 ),
                 [Annotated[FirstSuccess, {"x": 1}], Annotated[FirstError, {"x": 1}]],
+                id="unhashable_values",
             ),
-            (build_request(RequestForm[FirstSuccess]), [FirstSuccess, Never]),
-        ],
-        ids=[
-            "request_form_passed_directly",
-            "plain_class_base",
-            "plain_class_base_with_same_name_as_request_form",
-            "generic_class_base",
-            "pydantic_class_base",
-            "pydantic_class_base_after_request_form",
-            "one_base_without_brackets",
-            "several_bases_without_brackets",
-            "one_form_each",
-            "several_forms_each",
-            "type_aliases",
-            "same_form_in_both_slots",
-            "values_that_are_not_forms",
-            "tuple_and_string",
-            "unhashable_values",
-            "error_slot_left_out",
+            pytest.param(
+                build_request(RequestForm[FirstSuccess]),
+                [FirstSuccess, Never],
+                id="error_slot_left_out",
+                marks=pytest.mark.doc_example,
+            ),
         ],
     )
     def test_calls_parse_arg_only_on_request_form_slots_in_order_with_empty_map(
@@ -178,8 +192,10 @@ class TestGetForms:
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("index", "members"),
-        [(1, (SecondError, FirstError)), (3, (ERROR_PARAMETER, SharedError))],
-        ids=["request_base_slot", "request_form_slot"],
+        [
+            pytest.param(1, (SecondError, FirstError), id="request_base_slot"),
+            pytest.param(3, (ERROR_PARAMETER, SharedError), id="request_form_slot"),
+        ],
     )
     def test_calls_parse_arg_on_unions_with_members_in_order_written(
         self, parse_arg, remove_repeats, index, members
@@ -191,20 +207,25 @@ class TestGetForms:
     @pytest.mark.parametrize(
         ("parsed", "error", "message"),
         [
-            ([ContractError("left unfilled")], ContractError, "left unfilled"),
-            ([(FirstSuccess,), ContractError("left unfilled")], ContractError, "left unfilled"),
-            ([NameError("Missing")], NameError, "Missing"),
-            (
+            pytest.param(
+                [ContractError("left unfilled")],
+                ContractError,
+                "left unfilled",
+                id="contract_error_from_success_slot",
+            ),
+            pytest.param(
+                [(FirstSuccess,), ContractError("left unfilled")],
+                ContractError,
+                "left unfilled",
+                id="contract_error_from_error_slot",
+            ),
+            pytest.param([NameError("Missing")], NameError, "Missing", id="name_error"),
+            pytest.param(
                 [PydanticSchemaGenerationError("cannot build")],
                 PydanticSchemaGenerationError,
                 "cannot build",
+                id="pydantic_error",
             ),
-        ],
-        ids=[
-            "contract_error_from_success_slot",
-            "contract_error_from_error_slot",
-            "name_error",
-            "pydantic_error",
         ],
     )
     def test_propagates_error_from_parse_arg(self, parse_arg, parsed, error, message):
@@ -233,12 +254,13 @@ class TestGetForms:
     @pytest.mark.parametrize(
         ("success_forms", "error_forms"),
         [
-            ((), ()),
-            ((FirstSuccess,), (FirstError,)),
-            ((FirstSuccess, SecondSuccess), (FirstError, SecondError)),
-            ((FirstSuccess,), (FirstSuccess,)),
+            pytest.param((), (), id="no_forms"),
+            pytest.param((FirstSuccess,), (FirstError,), id="one_form_each"),
+            pytest.param(
+                (FirstSuccess, SecondSuccess), (FirstError, SecondError), id="several_forms_each"
+            ),
+            pytest.param((FirstSuccess,), (FirstSuccess,), id="same_form_in_both_slots"),
         ],
-        ids=["no_forms", "one_form_each", "several_forms_each", "same_form_in_both_slots"],
     )
     def test_calls_remove_repeats_on_each_parsed_slot(
         self, parse_arg, remove_repeats, success_forms, error_forms
@@ -249,13 +271,16 @@ class TestGetForms:
         assert remove_repeats.call_args_list == [call(success_forms), call(error_forms)]
 
     @pytest.mark.parametrize(
-        "results", [((), ()), ("success", "error")], ids=["no_forms", "one_value_each"]
+        "results",
+        [
+            pytest.param(((), ()), id="no_forms"),
+            pytest.param(("success", "error"), id="one_value_each"),
+        ],
     )
     def test_returns_remove_repeats_result_for_each_slot(self, parse_arg, remove_repeats, results):
         remove_repeats.side_effect = results
         assert get_forms(build_request(RequestForm[FirstSuccess, FirstError])) == results
 
-    @pytest.mark.doc_example
     def test_calls_parse_arg_on_last_layer_with_only_the_latest_map(
         self, parse_arg, remove_repeats
     ):
@@ -272,16 +297,22 @@ class TestGetForms:
             },
         )
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("success_forms", "error_forms"),
         [
-            ((), ()),
-            ((FirstSuccess,), (FirstError,)),
-            ((FirstSuccess, SecondSuccess), (FirstError, SecondError)),
-            ((Annotated[FirstSuccess, {"x": 1}],), (Annotated[FirstError, {"x": 1}],)),
+            pytest.param((), (), id="no_forms"),
+            pytest.param(
+                (FirstSuccess,), (FirstError,), id="one_form_each", marks=pytest.mark.doc_example
+            ),
+            pytest.param(
+                (FirstSuccess, SecondSuccess), (FirstError, SecondError), id="several_forms_each"
+            ),
+            pytest.param(
+                (Annotated[FirstSuccess, {"x": 1}],),
+                (Annotated[FirstError, {"x": 1}],),
+                id="unhashable_values",
+            ),
         ],
-        ids=["no_forms", "one_form_each", "several_forms_each", "unhashable_values"],
     )
     def test_calls_parse_arg_on_next_layer_with_map_of_parsed_slots(
         self, parse_arg, remove_repeats, success_forms, error_forms
@@ -294,20 +325,26 @@ class TestGetForms:
             call(ERROR_PARAMETER | SharedError, param_map),
         ]
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("request_base", "values"),
         [
-            (FixedSuccessRequestForm, (FirstError,)),
-            (ReorderedParametersRequestForm, (FirstError, int, FirstSuccess)),
-            (MixinRequestForm, (FirstSuccess, FirstError)),
-            (OtherRequestForms.RequestForm, (FirstSuccess, FirstError)),
-        ],
-        ids=[
-            "one_parameter",
-            "reordered_parameters",
-            "with_plain_class_base",
-            "same_name_as_request_form",
+            pytest.param(
+                FixedSuccessRequestForm,
+                (FirstError,),
+                id="one_parameter",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                ReorderedParametersRequestForm,
+                (FirstError, int, FirstSuccess),
+                id="reordered_parameters",
+            ),
+            pytest.param(MixinRequestForm, (FirstSuccess, FirstError), id="with_plain_class_base"),
+            pytest.param(
+                OtherRequestForms.RequestForm,
+                (FirstSuccess, FirstError),
+                id="same_name_as_request_form",
+            ),
         ],
     )
     def test_calls_parse_arg_with_map_of_every_parameter_of_request_base(
@@ -320,11 +357,17 @@ class TestGetForms:
             ANY, {parameter: (value,) for parameter, value in zip(parameters, values, strict=True)}
         )
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("request_class", "name"),
-        [(build_request(RequestForm), "Request"), (RequestForm, "RequestForm")],
-        ids=["bare_request_form_subclass", "request_form_itself"],
+        [
+            pytest.param(
+                build_request(RequestForm),
+                "Request",
+                id="bare_request_form_subclass",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(RequestForm, "RequestForm", id="request_form_itself"),
+        ],
     )
     def test_raises_contract_error_without_filled_request_form(self, request_class, name):
         message = rf"^{name} must subclass RequestForm\[\.\.\.\] with its forms filled in"
@@ -335,47 +378,28 @@ class TestGetForms:
 class TestFillGenericForm:
     @pytest.fixture(
         params=[
-            list[FirstSuccess],
-            list[T],
-            GenericClass[T],
-            Annotated[FirstSuccess, {"x": 1}],
-            Literal["x"],
-            None,
-            "FirstSuccess",
-            (GenericForm[T], SecondSuccess),
-            BaseModel,
-            NoneType,
-            int,
-            PlainClass,
-            GenericClass,
-            Any,
-            FirstSuccess,
-            GenericForm[FirstItem],
-            OptionalFieldForm[NoneType],
-            GenericForm[PlainAlias],
-            FORM_INSIDE_ITSELF,
-        ],
-        ids=[
-            "list",
-            "list_of_type_parameter",
-            "non_pydantic_generic_of_type_parameter",
-            "unhashable_annotated",
-            "literal",
-            "none",
-            "string",
-            "tuple",
-            "base_model",
-            "none_type",
-            "builtin_class",
-            "plain_class",
-            "non_pydantic_generic",
-            "any",
-            "form",
-            "filled_generic_form",
-            "generic_form_filled_with_none_type",
-            "generic_form_filled_with_type_alias",
-            "generic_form_filled_with_type_alias_that_names_itself",
-        ],
+            pytest.param(list[FirstSuccess], id="list"),
+            pytest.param(list[T], id="list_of_type_parameter"),
+            pytest.param(GenericClass[T], id="non_pydantic_generic_of_type_parameter"),
+            pytest.param(Annotated[FirstSuccess, {"x": 1}], id="unhashable_annotated"),
+            pytest.param(Literal["x"], id="literal"),
+            pytest.param(None, id="none"),
+            pytest.param("FirstSuccess", id="string"),
+            pytest.param((GenericForm[T], SecondSuccess), id="tuple"),
+            pytest.param(BaseModel, id="base_model"),
+            pytest.param(NoneType, id="none_type"),
+            pytest.param(int, id="builtin_class"),
+            pytest.param(PlainClass, id="plain_class"),
+            pytest.param(GenericClass, id="non_pydantic_generic"),
+            pytest.param(Any, id="any"),
+            pytest.param(FirstSuccess, id="form"),
+            pytest.param(GenericForm[FirstItem], id="filled_generic_form"),
+            pytest.param(OptionalFieldForm[NoneType], id="generic_form_filled_with_none_type"),
+            pytest.param(GenericForm[PlainAlias], id="generic_form_filled_with_type_alias"),
+            pytest.param(
+                FORM_INSIDE_ITSELF, id="generic_form_filled_with_type_alias_that_names_itself"
+            ),
+        ]
     )
     def unfillable_entry(self, request):
         return request.param
@@ -384,21 +408,18 @@ class TestFillGenericForm:
         _fill_generic_form(unfillable_entry, {}, frozenset())
         parse_arg.assert_not_called()
 
-    @pytest.mark.doc_example
     def test_returns_same_entry_when_nothing_to_fill(self, unfillable_entry):
         assert _fill_generic_form(unfillable_entry, {}, frozenset()) is unfillable_entry
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("entry", "type_parameters"),
         [
-            (GenericForm[T], [T]),
-            (TwoParameterForm[FirstItem, T], [T]),
-            (TwoParameterForm[T, U], [T, U]),
-            (TwoParameterForm[U, T], [U, T]),
-            (GenericForm, [*GenericForm.__type_params__]),
+            pytest.param(GenericForm[T], [T], id="one"),
+            pytest.param(TwoParameterForm[FirstItem, T], [T], id="partly_filled"),
+            pytest.param(TwoParameterForm[T, U], [T, U], id="two"),
+            pytest.param(TwoParameterForm[U, T], [U, T], id="two_in_reverse"),
+            pytest.param(GenericForm, [*GenericForm.__type_params__], id="without_brackets"),
         ],
-        ids=["one", "partly_filled", "two", "two_in_reverse", "without_brackets"],
     )
     def test_calls_parse_arg_on_each_type_parameter_left_in_order_with_map_and_already_seen(
         self, parse_arg, entry, type_parameters
@@ -429,144 +450,238 @@ class TestFillGenericForm:
         with pytest.raises(PydanticSchemaGenerationError, match="typing.Never"):
             _fill_generic_form(GenericForm[T], {}, frozenset())
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("entry", "parsed", "expected"),
         [
-            (
+            pytest.param(
                 FormEqualToOtherClasses[T],
                 [(FirstItem,)],
                 FormEqualToOtherClasses[FirstItem],
+                id="form_equal_to_base_model",
             ),
-            (
+            pytest.param(
                 FormWithInheritedParameter,
                 [(FirstItem,)],
                 FormWithInheritedParameter[FirstItem],
+                id="inherited_type_parameter",
             ),
-            (
+            pytest.param(
                 TwoParameterForm[T, U],
                 [(FirstItem,), (SecondItem,)],
                 TwoParameterForm[FirstItem, SecondItem],
+                id="two_type_parameters",
             ),
-            (
+            pytest.param(
                 ThreeParameterForm[T, U, D],
                 [(FirstItem,), (SecondItem,), (int,)],
                 ThreeParameterForm[FirstItem, SecondItem, int],
+                id="three_type_parameters",
             ),
-            (TwoParameterForm[T, T], [(FirstItem,)], TwoParameterForm[FirstItem, FirstItem]),
-            (OptionalFieldForm[T], [()], OptionalFieldForm[Never]),
-            (TwoParameterForm[T, U], [(), (SecondItem,)], TwoParameterForm[Never, SecondItem]),
-            (TwoParameterForm[T, U], [(FirstItem,), ()], TwoParameterForm[FirstItem, Never]),
-            (GenericForm[T], [(FirstItem,)], GenericForm[FirstItem]),
-            (OptionalFieldForm[T], [("FirstItem",)], OptionalFieldForm["FirstItem"]),
-            (OptionalFieldForm[T], [(None,)], OptionalFieldForm[None]),
-            (GenericForm[list[T]], [(None,)], GenericForm[list[None]]),
-            (GenericForm[T], [(FirstItem, SecondItem)], GenericForm[FirstItem | SecondItem]),
-            (
+            pytest.param(
+                TwoParameterForm[T, T],
+                [(FirstItem,)],
+                TwoParameterForm[FirstItem, FirstItem],
+                id="same_type_parameter_twice",
+            ),
+            pytest.param(
+                OptionalFieldForm[T],
+                [()],
+                OptionalFieldForm[Never],
+                id="no_values_where_never_fits",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                TwoParameterForm[T, U],
+                [(), (SecondItem,)],
+                TwoParameterForm[Never, SecondItem],
+                id="no_values_then_one_value",
+            ),
+            pytest.param(
+                TwoParameterForm[T, U],
+                [(FirstItem,), ()],
+                TwoParameterForm[FirstItem, Never],
+                id="one_value_then_no_values",
+            ),
+            pytest.param(
+                GenericForm[T],
+                [(FirstItem,)],
+                GenericForm[FirstItem],
+                id="one_value",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                OptionalFieldForm[T],
+                [("FirstItem",)],
+                OptionalFieldForm["FirstItem"],
+                id="string_value",
+            ),
+            pytest.param(OptionalFieldForm[T], [(None,)], OptionalFieldForm[None], id="none_value"),
+            pytest.param(
+                GenericForm[list[T]],
+                [(None,)],
+                GenericForm[list[None]],
+                id="none_value_inside_list",
+            ),
+            pytest.param(
+                GenericForm[T],
+                [(FirstItem, SecondItem)],
+                GenericForm[FirstItem | SecondItem],
+                id="two_values",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
                 GenericForm[T],
                 [(FirstItem, SecondItem, int)],
                 GenericForm[FirstItem | SecondItem | int],
+                id="three_values",
             ),
-            (GenericForm[T], [(FirstItem, FirstItem)], GenericForm[FirstItem]),
-            (GenericForm[T], [(FirstItem, NoneType)], GenericForm[FirstItem | None]),
-            (GenericForm, [(FirstItem,)], GenericForm[FirstItem]),
-            (GenericFormSubclass, [(FirstItem,)], GenericFormSubclass[FirstItem]),
-            (
+            pytest.param(
+                GenericForm[T],
+                [(FirstItem, FirstItem)],
+                GenericForm[FirstItem],
+                id="same_value_twice",
+            ),
+            pytest.param(
+                GenericForm[T],
+                [(FirstItem, NoneType)],
+                GenericForm[FirstItem | None],
+                id="one_value_and_none",
+            ),
+            pytest.param(
+                GenericForm,
+                [(FirstItem,)],
+                GenericForm[FirstItem],
+                id="without_brackets",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                GenericFormSubclass,
+                [(FirstItem,)],
+                GenericFormSubclass[FirstItem],
+                id="subclass_without_brackets",
+            ),
+            pytest.param(
                 TwoParameterForm[FirstItem, T],
                 [(SecondItem,)],
                 TwoParameterForm[FirstItem, SecondItem],
+                id="partly_filled",
             ),
-            (
+            pytest.param(
                 ThreeParameterForm[T, int, U],
                 [(FirstItem,), (SecondItem,)],
                 ThreeParameterForm[FirstItem, int, SecondItem],
+                id="partly_filled_in_the_middle",
             ),
-            (
+            pytest.param(
                 TwoParameterForm[PlainAlias, T],
                 [(FirstItem,)],
                 TwoParameterForm[PlainAlias, FirstItem],
+                id="partly_filled_with_type_alias",
+                marks=pytest.mark.doc_example,
             ),
-            (GenericForm[list[T]], [(FirstItem,)], GenericForm[list[FirstItem]]),
-            (
+            pytest.param(
+                GenericForm[list[T]],
+                [(FirstItem,)],
+                GenericForm[list[FirstItem]],
+                id="type_parameter_inside_list",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
                 GenericForm[OptionalFieldForm[T]],
                 [(FirstItem,)],
                 GenericForm[OptionalFieldForm[FirstItem]],
+                id="type_parameter_inside_generic_form",
+                marks=pytest.mark.doc_example,
             ),
-            (GenericForm[T | SecondItem], [(FirstItem,)], GenericForm[FirstItem | SecondItem]),
-            (
+            pytest.param(
+                GenericForm[T | SecondItem],
+                [(FirstItem,)],
+                GenericForm[FirstItem | SecondItem],
+                id="type_parameter_inside_union",
+            ),
+            pytest.param(
                 GenericForm[OneParameterAlias[T]],
                 [(FirstItem,)],
                 GenericForm[OneParameterAlias[FirstItem]],
+                id="type_parameter_inside_type_alias",
             ),
-            (SelfContainingForm[T], [(FirstItem,)], SelfContainingForm[FirstItem]),
-            (GenericModel[T], [(int,)], GenericModel[int]),
-            (OptionalFieldForm[T], [(NoneType,)], OptionalFieldForm[None]),
-            (
+            pytest.param(
+                SelfContainingForm[T],
+                [(FirstItem,)],
+                SelfContainingForm[FirstItem],
+                id="form_that_contains_itself",
+            ),
+            pytest.param(
+                GenericModel[T], [(int,)], GenericModel[int], id="pydantic_model_that_is_not_a_form"
+            ),
+            pytest.param(
+                OptionalFieldForm[T], [(NoneType,)], OptionalFieldForm[None], id="none_type_value"
+            ),
+            pytest.param(
                 OptionalFieldForm[T],
                 [(FormEqualToOtherClasses[int],)],
                 OptionalFieldForm[FormEqualToOtherClasses[int]],
+                id="value_equal_to_none_type",
             ),
-            (TwoParameterForm[NoneType, T], [(FirstItem,)], TwoParameterForm[None, FirstItem]),
-            (OptionalFieldForm[T | None], [(None,)], OptionalFieldForm[None]),
-            (
+            pytest.param(
+                TwoParameterForm[NoneType, T],
+                [(FirstItem,)],
+                TwoParameterForm[None, FirstItem],
+                id="none_type_already_filled_in",
+            ),
+            pytest.param(
+                OptionalFieldForm[T | None],
+                [(None,)],
+                OptionalFieldForm[None],
+                id="none_value_inside_union_with_none",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
                 TwoParameterForm[T, U | None],
                 [(FirstItem,), (None,)],
                 TwoParameterForm[FirstItem, None],
+                id="none_value_inside_union_after_other_value",
             ),
-            (OptionalFieldForm[T | None], [()], OptionalFieldForm[None]),
-            (
+            pytest.param(
+                OptionalFieldForm[T | None],
+                [()],
+                OptionalFieldForm[None],
+                id="no_values_inside_union_with_none",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
                 OptionalFieldForm[list[T | None]],
                 [(FirstItem,)],
                 OptionalFieldForm[list[FirstItem | None]],
+                id="one_value_inside_list_of_union_with_none",
+                marks=pytest.mark.doc_example,
             ),
-            (OptionalFieldForm[list[T | None]], [(None,)], OptionalFieldForm[list[NoneType]]),
-            (OptionalFieldForm[list[T | None]], [()], OptionalFieldForm[list[NoneType]]),
-            (OptionalFieldForm[list[T]], [(NoneType,)], OptionalFieldForm[list[NoneType]]),
-            (
+            pytest.param(
+                OptionalFieldForm[list[T | None]],
+                [(None,)],
+                OptionalFieldForm[list[NoneType]],
+                id="none_value_in_union_inside_list_becomes_none_type",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                OptionalFieldForm[list[T | None]],
+                [()],
+                OptionalFieldForm[list[NoneType]],
+                id="no_values_in_union_inside_list_becomes_none_type",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                OptionalFieldForm[list[T]],
+                [(NoneType,)],
+                OptionalFieldForm[list[NoneType]],
+                id="none_type_value_inside_list_kept",
+            ),
+            pytest.param(
                 OptionalFieldForm[OptionalFieldForm[T | None]],
                 [(None,)],
                 OptionalFieldForm[OptionalFieldForm[NoneType]],
+                id="none_value_in_union_inside_generic_form_becomes_none_type",
             ),
-        ],
-        ids=[
-            "form_equal_to_base_model",
-            "inherited_type_parameter",
-            "two_type_parameters",
-            "three_type_parameters",
-            "same_type_parameter_twice",
-            "no_values_where_never_fits",
-            "no_values_then_one_value",
-            "one_value_then_no_values",
-            "one_value",
-            "string_value",
-            "none_value",
-            "none_value_inside_list",
-            "two_values",
-            "three_values",
-            "same_value_twice",
-            "one_value_and_none",
-            "without_brackets",
-            "subclass_without_brackets",
-            "partly_filled",
-            "partly_filled_in_the_middle",
-            "partly_filled_with_type_alias",
-            "type_parameter_inside_list",
-            "type_parameter_inside_generic_form",
-            "type_parameter_inside_union",
-            "type_parameter_inside_type_alias",
-            "form_that_contains_itself",
-            "pydantic_model_that_is_not_a_form",
-            "none_type_value",
-            "value_equal_to_none_type",
-            "none_type_already_filled_in",
-            "none_value_inside_union_with_none",
-            "none_value_inside_union_after_other_value",
-            "no_values_inside_union_with_none",
-            "one_value_inside_list_of_union_with_none",
-            "none_value_in_union_inside_list_becomes_none_type",
-            "no_values_in_union_inside_list_becomes_none_type",
-            "none_type_value_inside_list_kept",
-            "none_value_in_union_inside_generic_form_becomes_none_type",
         ],
     )
     def test_returns_exact_class_for_parsed_values(self, parse_arg, entry, parsed, expected):
@@ -577,14 +692,18 @@ class TestFillGenericForm:
     @pytest.mark.parametrize(
         ("parsed", "expected"),
         [
-            ((Annotated[FirstItem, {"x": 1}],), Annotated[FirstItem, {"x": 1}]),
-            (
+            pytest.param(
+                (Annotated[FirstItem, {"x": 1}],),
+                Annotated[FirstItem, {"x": 1}],
+                id="one_unhashable_value",
+            ),
+            pytest.param(
                 (Annotated[FirstItem, {"x": 1}], SecondItem),
                 Annotated[FirstItem, {"x": 1}] | SecondItem,
+                id="unhashable_value_and_other_value",
             ),
-            (((FirstItem, SecondItem),), (FirstItem, SecondItem)),
+            pytest.param(((FirstItem, SecondItem),), (FirstItem, SecondItem), id="tuple_value"),
         ],
-        ids=["one_unhashable_value", "unhashable_value_and_other_value", "tuple_value"],
     )
     def test_returns_class_with_parsed_values_as_argument(self, parse_arg, parsed, expected):
         """A class written here would be a new one each time, or would hide a tuple being split."""
@@ -600,48 +719,47 @@ class TestParseAlias:
         type(alias).__value__ = mocker.PropertyMock(side_effect=NameError("Missing"))
         return alias
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("entry", "already_seen", "message"),
         [
-            (
+            pytest.param(
                 PlainAlias,
                 frozenset({PlainAlias, OneParameterAlias}),
                 "type alias PlainAlias leads back to itself",
+                id="already_followed",
+                marks=pytest.mark.doc_example,
             ),
-            (
+            pytest.param(
                 OneParameterAlias[FirstError],
                 frozenset({PlainAlias, OneParameterAlias}),
                 "type alias OneParameterAlias leads back to itself",
+                id="filled_and_already_followed",
             ),
-            (
+            pytest.param(
                 OneParameterAlias[FirstError, SecondError],
                 frozenset({OneParameterAlias}),
                 "type alias OneParameterAlias leads back to itself",
+                id="already_followed_with_too_many_values",
             ),
-            (
+            pytest.param(
                 fill_alias(PlainAlias, FirstError),
                 frozenset(),
                 "PlainAlias was given 1 .* but takes at most 0",
+                id="one_value_for_no_parameters",
             ),
-            (
+            pytest.param(
                 OneParameterAlias[FirstError, SecondError],
                 frozenset(),
                 "OneParameterAlias was given 2 values in square brackets, but takes at most 1",
+                id="two_values_for_one_parameter",
+                marks=pytest.mark.doc_example,
             ),
-            (
+            pytest.param(
                 TwoParameterAlias[FirstError, SecondError, ThirdError],
                 frozenset(),
                 "TwoParameterAlias was given 3 values in square brackets, but takes at most 2",
+                id="three_values_for_two_parameters",
             ),
-        ],
-        ids=[
-            "already_followed",
-            "filled_and_already_followed",
-            "already_followed_with_too_many_values",
-            "one_value_for_no_parameters",
-            "two_values_for_one_parameter",
-            "three_values_for_two_parameters",
         ],
     )
     def test_raises_contract_error_that_names_the_cause(
@@ -664,29 +782,28 @@ class TestParseAlias:
         with pytest.raises(ContractError, match="UndefinedAlias was given 1 .* at most 0"):
             _parse_alias(fill_alias(undefined_alias, FirstError), {}, frozenset())
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("entry", "values"),
         [
-            (PlainAlias, []),
-            (OneParameterAlias[T], [T]),
-            (OneParameterAlias[None], [None]),
-            (
+            pytest.param(PlainAlias, [], id="no_values"),
+            pytest.param(OneParameterAlias[T], [T], id="one_value"),
+            pytest.param(OneParameterAlias[None], [None], id="none_value"),
+            pytest.param(
                 OneParameterAlias[Annotated[FirstError, {"x": 1}]],
                 [Annotated[FirstError, {"x": 1}]],
+                id="unhashable_value",
             ),
-            (TwoParameterAlias[SecondError, FirstError], [SecondError, FirstError]),
-            (OneParameterAlias[PlainAlias], [PlainAlias]),
-            (OneParameterAlias[OneParameterAlias[FirstError]], [OneParameterAlias[FirstError]]),
-        ],
-        ids=[
-            "no_values",
-            "one_value",
-            "none_value",
-            "unhashable_value",
-            "two_values",
-            "type_alias_as_value",
-            "same_type_alias_as_value",
+            pytest.param(
+                TwoParameterAlias[SecondError, FirstError],
+                [SecondError, FirstError],
+                id="two_values",
+            ),
+            pytest.param(OneParameterAlias[PlainAlias], [PlainAlias], id="type_alias_as_value"),
+            pytest.param(
+                OneParameterAlias[OneParameterAlias[FirstError]],
+                [OneParameterAlias[FirstError]],
+                id="same_type_alias_as_value",
+            ),
         ],
     )
     def test_calls_parse_arg_on_each_value_in_order_with_map_and_already_seen(
@@ -703,8 +820,10 @@ class TestParseAlias:
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("index", "members"),
-        [(0, (FirstError, SecondError)), (1, (ALIAS_PARAMETER, SharedError))],
-        ids=["value", "definition"],
+        [
+            pytest.param(0, (FirstError, SecondError), id="value"),
+            pytest.param(1, (ALIAS_PARAMETER, SharedError), id="definition"),
+        ],
     )
     def test_calls_parse_arg_on_unions_with_members_in_order_written(
         self, parse_arg, index, members
@@ -715,77 +834,80 @@ class TestParseAlias:
 
     @pytest.mark.parametrize(
         "parsed",
-        [[ContractError("left unfilled")], [(FirstError,), ContractError("left unfilled")]],
-        ids=["value", "definition"],
+        [
+            pytest.param([ContractError("left unfilled")], id="value"),
+            pytest.param([(FirstError,), ContractError("left unfilled")], id="definition"),
+        ],
     )
     def test_propagates_error_from_parse_arg(self, parse_arg, parsed):
         parse_arg.side_effect = parsed
         with pytest.raises(ContractError, match="left unfilled"):
             _parse_alias(OneParameterAlias[FirstError], {}, frozenset())
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("entry", "alias", "parsed_values", "expected"),
         [
-            (PlainAlias, PlainAlias, [], {}),
-            (
+            pytest.param(PlainAlias, PlainAlias, [], {}, id="plain"),
+            pytest.param(
                 OneParameterAlias[FirstError],
                 OneParameterAlias,
                 [(FirstError,)],
                 {ALIAS_PARAMETER: (FirstError,)},
+                id="one_value",
             ),
-            (
+            pytest.param(
                 TwoParameterAlias[FirstError, SecondError],
                 TwoParameterAlias,
                 [(FirstError,), (SecondError,)],
                 {FIRST_ALIAS_PARAMETER: (FirstError,), SECOND_ALIAS_PARAMETER: (SecondError,)},
+                id="two_values",
             ),
-            (
+            pytest.param(
                 TwoParameterAlias[FirstError, FirstError],
                 TwoParameterAlias,
                 [(FirstError,), (FirstError,)],
                 {FIRST_ALIAS_PARAMETER: (FirstError,), SECOND_ALIAS_PARAMETER: (FirstError,)},
+                id="same_value_twice",
             ),
-            (
+            pytest.param(
                 TwoParameterAlias[FirstError],
                 TwoParameterAlias,
                 [(FirstError,)],
                 {FIRST_ALIAS_PARAMETER: (FirstError,)},
+                id="last_value_left_out",
             ),
-            (TwoParameterAlias, TwoParameterAlias, [], {}),
-            (AllDefaultsAlias, AllDefaultsAlias, [], {}),
-            (
+            pytest.param(TwoParameterAlias, TwoParameterAlias, [], {}, id="all_values_left_out"),
+            pytest.param(
+                AllDefaultsAlias, AllDefaultsAlias, [], {}, id="value_with_default_left_out"
+            ),
+            pytest.param(
                 AllDefaultsAlias[SecondError],
                 AllDefaultsAlias,
                 [(SecondError,)],
                 {DEFAULT_ALIAS_PARAMETER: (SecondError,)},
+                id="value_instead_of_default",
             ),
-            (OneParameterAlias[Never], OneParameterAlias, [()], {ALIAS_PARAMETER: ()}),
-            (
+            pytest.param(
+                OneParameterAlias[Never],
+                OneParameterAlias,
+                [()],
+                {ALIAS_PARAMETER: ()},
+                id="value_with_no_forms",
+            ),
+            pytest.param(
                 OneParameterAlias[FirstError | SecondError],
                 OneParameterAlias,
                 [(FirstError, SecondError)],
                 {ALIAS_PARAMETER: (FirstError, SecondError)},
+                id="value_with_several_forms",
             ),
-            (
+            pytest.param(
                 OneParameterAlias[T | FirstError],
                 OneParameterAlias,
                 [(FirstError, SecondError, FirstError)],
                 {ALIAS_PARAMETER: (FirstError, SecondError, FirstError)},
+                id="value_with_repeated_form",
             ),
-        ],
-        ids=[
-            "plain",
-            "one_value",
-            "two_values",
-            "same_value_twice",
-            "last_value_left_out",
-            "all_values_left_out",
-            "value_with_default_left_out",
-            "value_instead_of_default",
-            "value_with_no_forms",
-            "value_with_several_forms",
-            "value_with_repeated_form",
         ],
     )
     def test_calls_parse_arg_on_definition_with_map_of_own_type_parameters(
@@ -805,24 +927,29 @@ class TestParseAlias:
     @pytest.mark.parametrize(
         ("entry", "already_seen", "expected"),
         [
-            (PlainAlias, frozenset(), frozenset({PlainAlias})),
-            (PlainAlias, frozenset({U}), frozenset({U, PlainAlias})),
-            (PlainAlias, frozenset({T, U}), frozenset({T, U, PlainAlias})),
-            (
+            pytest.param(PlainAlias, frozenset(), frozenset({PlainAlias}), id="none_followed"),
+            pytest.param(PlainAlias, frozenset({U}), frozenset({U, PlainAlias}), id="one_followed"),
+            pytest.param(
+                PlainAlias, frozenset({T, U}), frozenset({T, U, PlainAlias}), id="two_followed"
+            ),
+            pytest.param(
                 PlainAlias,
                 frozenset({OtherAliases.PlainAlias}),
                 frozenset({OtherAliases.PlainAlias, PlainAlias}),
+                id="other_type_alias_with_same_name_followed",
             ),
-            (OneParameterAlias[FirstError], frozenset(), frozenset({OneParameterAlias})),
-            (OneParameterAlias[()], frozenset(), frozenset({OneParameterAlias})),
-        ],
-        ids=[
-            "none_followed",
-            "one_followed",
-            "two_followed",
-            "other_type_alias_with_same_name_followed",
-            "filled",
-            "empty_brackets",
+            pytest.param(
+                OneParameterAlias[FirstError],
+                frozenset(),
+                frozenset({OneParameterAlias}),
+                id="filled",
+            ),
+            pytest.param(
+                OneParameterAlias[()],
+                frozenset(),
+                frozenset({OneParameterAlias}),
+                id="empty_brackets",
+            ),
         ],
     )
     def test_calls_parse_arg_on_definition_with_type_alias_added_to_already_seen(
@@ -837,11 +964,16 @@ class TestParseAlias:
         with pytest.raises(NameError, match="Missing"):
             _parse_alias(undefined_alias, {}, frozenset())
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "forms",
-        [(), (FirstError,), (FirstError, SharedError), (FirstError, SharedError, FirstError)],
-        ids=["no_forms", "one_form", "several_forms", "repeated_form"],
+        [
+            pytest.param((), id="no_forms"),
+            pytest.param((FirstError,), id="one_form"),
+            pytest.param(
+                (FirstError, SharedError), id="several_forms", marks=pytest.mark.doc_example
+            ),
+            pytest.param((FirstError, SharedError, FirstError), id="repeated_form"),
+        ],
     )
     def test_returns_forms_from_definition(self, parse_arg, forms):
         parse_arg.side_effect = [(SecondError,), forms]
@@ -905,7 +1037,9 @@ class TestParseArg:
         _parse_arg(D, {D: (SecondSuccess,)})
         recursion.assert_not_called()
 
-    @pytest.mark.parametrize("type_parameter", [T, D], ids=["mapped", "default"])
+    @pytest.mark.parametrize(
+        "type_parameter", [pytest.param(T, id="mapped"), pytest.param(D, id="default")]
+    )
     def test_leaves_param_map_unchanged(self, fill_generic_form, type_parameter):
         """The caller uses the same map for its other slots, so a change would affect them."""
         param_map = {T: (FirstSuccess,)}
@@ -917,26 +1051,24 @@ class TestParseArg:
         """A map with no forms in it, as from Base[Never], must not count as an empty map."""
         assert _parse_arg(T, {T: ()}) == ()
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("type_parameter", "already_seen", "forms"),
         [
-            (T, frozenset(), ()),
-            (T, frozenset(), (None, FirstSuccess)),
-            (T, frozenset(), (SecondSuccess, FirstSuccess)),
-            (T, frozenset(), (FirstSuccess, FirstSuccess)),
-            (D, frozenset(), (SecondSuccess,)),
-            (D, frozenset(), ()),
-            (D, frozenset({D}), (SecondSuccess,)),
-        ],
-        ids=[
-            "no_forms",
-            "none_and_form",
-            "several_forms",
-            "repeated_form",
-            "instead_of_default",
-            "no_forms_instead_of_default",
-            "instead_of_default_already_followed",
+            pytest.param(T, frozenset(), (), id="no_forms"),
+            pytest.param(T, frozenset(), (None, FirstSuccess), id="none_and_form"),
+            pytest.param(
+                T,
+                frozenset(),
+                (SecondSuccess, FirstSuccess),
+                id="several_forms",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(T, frozenset(), (FirstSuccess, FirstSuccess), id="repeated_form"),
+            pytest.param(D, frozenset(), (SecondSuccess,), id="instead_of_default"),
+            pytest.param(D, frozenset(), (), id="no_forms_instead_of_default"),
+            pytest.param(
+                D, frozenset({D}), (SecondSuccess,), id="instead_of_default_already_followed"
+            ),
         ],
     )
     def test_returns_forms_mapped_to_type_parameter(self, type_parameter, already_seen, forms):
@@ -951,8 +1083,10 @@ class TestParseArg:
 
     @pytest.mark.parametrize(
         "entries",
-        [(T, T), (T, FirstSuccess)],
-        ids=["type_parameter_twice", "type_parameter_and_its_form"],
+        [
+            pytest.param((T, T), id="type_parameter_twice"),
+            pytest.param((T, FirstSuccess), id="type_parameter_and_its_form"),
+        ],
     )
     def test_returns_same_form_each_time_it_is_listed(
         self, unpack_union, fill_generic_form, entries
@@ -961,38 +1095,68 @@ class TestParseArg:
         unpack_union.side_effect = [entries]
         assert _parse_arg(object(), {T: (FirstSuccess,)}) == (FirstSuccess, FirstSuccess)
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("type_parameter", "param_map", "already_seen", "message"),
         [
-            (
+            pytest.param(
                 D,
                 {},
                 frozenset({D, ERROR_DEFAULT}),
                 "type parameter D leads back to itself",
+                id="first_of_two_already_followed",
             ),
-            (
+            pytest.param(
                 ERROR_DEFAULT,
                 {},
                 frozenset({D, ERROR_DEFAULT}),
                 "type parameter ErrorDefault leads back to itself",
+                id="second_of_two_already_followed",
             ),
-            (SELF_LOOP, {}, frozenset(), "type parameter S leads back to itself"),
-            (TWO_STEP_LOOP, {}, frozenset(), "type parameter A leads back to itself"),
-            (THREE_STEP_LOOP, {}, frozenset(), "type parameter A leads back to itself"),
-            (EARLIER_PARAMETER_DEFAULT, {}, frozenset(), "Type parameter A is left unfilled"),
-            (T, {}, frozenset(), "Type parameter T is left unfilled"),
-            (T, {OTHER_T: (FirstSuccess,)}, frozenset(), "Type parameter T is left unfilled"),
-        ],
-        ids=[
-            "first_of_two_already_followed",
-            "second_of_two_already_followed",
-            "default_that_is_itself",
-            "two_step_default_loop",
-            "three_step_default_loop",
-            "default_that_is_unfilled_type_parameter",
-            "unfilled_without_default",
-            "unfilled_with_other_of_same_name_in_map",
+            pytest.param(
+                SELF_LOOP,
+                {},
+                frozenset(),
+                "type parameter S leads back to itself",
+                id="default_that_is_itself",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                TWO_STEP_LOOP,
+                {},
+                frozenset(),
+                "type parameter A leads back to itself",
+                id="two_step_default_loop",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                THREE_STEP_LOOP,
+                {},
+                frozenset(),
+                "type parameter A leads back to itself",
+                id="three_step_default_loop",
+            ),
+            pytest.param(
+                EARLIER_PARAMETER_DEFAULT,
+                {},
+                frozenset(),
+                "Type parameter A is left unfilled",
+                id="default_that_is_unfilled_type_parameter",
+            ),
+            pytest.param(
+                T,
+                {},
+                frozenset(),
+                "Type parameter T is left unfilled",
+                id="unfilled_without_default",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                T,
+                {OTHER_T: (FirstSuccess,)},
+                frozenset(),
+                "Type parameter T is left unfilled",
+                id="unfilled_with_other_of_same_name_in_map",
+            ),
         ],
     )
     def test_raises_contract_error_that_names_the_cause(
@@ -1001,27 +1165,31 @@ class TestParseArg:
         with pytest.raises(ContractError, match=message):
             _parse_arg(type_parameter, param_map, already_seen)
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("type_parameter", "param_map", "already_seen", "expected"),
         [
-            (D, {}, frozenset({OTHER_D}), (FirstSuccess,)),
-            (
+            pytest.param(
+                D,
+                {},
+                frozenset({OTHER_D}),
+                (FirstSuccess,),
+                id="form_after_other_type_parameter_with_same_name",
+            ),
+            pytest.param(
                 EARLIER_PARAMETER_DEFAULT,
                 {EARLIER_PARAMETER: (SecondSuccess,)},
                 frozenset(),
                 (SecondSuccess,),
+                id="filled_type_parameter",
+                marks=pytest.mark.doc_example,
             ),
-            (THREE_STEP_CHAIN_END, {}, frozenset(), (FirstSuccess,)),
-            (NEVER_DEFAULT, {}, frozenset(), ()),
-            (NONE_DEFAULT, {}, frozenset(), (None,)),
-        ],
-        ids=[
-            "form_after_other_type_parameter_with_same_name",
-            "filled_type_parameter",
-            "three_step_chain",
-            "never",
-            "none",
+            pytest.param(
+                THREE_STEP_CHAIN_END, {}, frozenset(), (FirstSuccess,), id="three_step_chain"
+            ),
+            pytest.param(
+                NEVER_DEFAULT, {}, frozenset(), (), id="never", marks=pytest.mark.doc_example
+            ),
+            pytest.param(NONE_DEFAULT, {}, frozenset(), (None,), id="none"),
         ],
     )
     def test_returns_values_default_stands_for(
@@ -1029,20 +1197,19 @@ class TestParseArg:
     ):
         assert _parse_arg(type_parameter, param_map, already_seen) == expected
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("arg", "alias", "expected_already_seen"),
         [
-            (ALIAS_DEFAULT, PlainAlias, frozenset({U, ALIAS_DEFAULT})),
-            (PlainAlias, PlainAlias, frozenset({U})),
-            (OneParameterAlias[T], OneParameterAlias[T], frozenset({U})),
-            (
+            pytest.param(ALIAS_DEFAULT, PlainAlias, frozenset({U, ALIAS_DEFAULT}), id="default"),
+            pytest.param(PlainAlias, PlainAlias, frozenset({U}), id="plain"),
+            pytest.param(OneParameterAlias[T], OneParameterAlias[T], frozenset({U}), id="filled"),
+            pytest.param(
                 OneParameterAlias[GenericForm[T]],
                 OneParameterAlias[GenericForm[T]],
                 frozenset({U}),
+                id="filled_with_generic_form",
             ),
         ],
-        ids=["default", "plain", "filled", "filled_with_generic_form"],
     )
     def test_calls_parse_alias_on_type_alias_with_map_and_already_seen(
         self, parse_alias, arg, alias, expected_already_seen
@@ -1051,15 +1218,13 @@ class TestParseArg:
         _parse_arg(arg, param_map, frozenset({U}))
         parse_alias.assert_called_once_with(alias, param_map, expected_already_seen)
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("already_seen", "expected"),
         [
-            (frozenset(), frozenset({D})),
-            (frozenset({U}), frozenset({U, D})),
-            (frozenset({T, U}), frozenset({T, U, D})),
+            pytest.param(frozenset(), frozenset({D}), id="none_followed"),
+            pytest.param(frozenset({U}), frozenset({U, D}), id="one_followed"),
+            pytest.param(frozenset({T, U}), frozenset({T, U, D}), id="two_followed"),
         ],
-        ids=["none_followed", "one_followed", "two_followed"],
     )
     def test_calls_parse_arg_on_default_with_map_and_type_parameter_added_to_already_seen(
         self, recursion, fill_generic_form, already_seen, expected
@@ -1079,7 +1244,6 @@ class TestParseArg:
             call(FirstError, {}, frozenset({ERROR_DEFAULT})),
         ]
 
-    @pytest.mark.doc_example
     def test_calls_unpack_union_on_default_with_members_in_order_written(
         self, unpack_union, fill_generic_form
     ):
@@ -1097,9 +1261,12 @@ class TestParseArg:
         unpack_union.side_effect = [(D,), (FirstSuccess, SecondSuccess)]
         assert _parse_arg(D, {}) == (FirstSuccess, SecondSuccess)
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
-        "entries", [(FirstSuccess, T), (T, U)], ids=["after_form", "before_other_unfilled"]
+        "entries",
+        [
+            pytest.param((FirstSuccess, T), id="after_form"),
+            pytest.param((T, U), id="before_other_unfilled"),
+        ],
     )
     def test_raises_unfilled_error_naming_first_unfilled_type_parameter(
         self, unpack_union, fill_generic_form, entries
@@ -1113,42 +1280,34 @@ class TestParseArg:
         with pytest.raises(ContractError, match="leads back to itself"):
             _parse_arg(PlainAlias, {})
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "forms",
-        [(), (FirstSuccess,), (None, FirstSuccess), (FirstSuccess, FirstSuccess)],
-        ids=["no_forms", "one_form", "none_and_form", "repeated_form"],
+        [
+            pytest.param((), id="no_forms"),
+            pytest.param((FirstSuccess,), id="one_form"),
+            pytest.param((None, FirstSuccess), id="none_and_form"),
+            pytest.param((FirstSuccess, FirstSuccess), id="repeated_form"),
+        ],
     )
     def test_returns_every_form_from_parse_alias(self, parse_alias, forms):
         parse_alias.return_value = forms
         assert _parse_arg(PlainAlias, {}) == forms
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "entry",
         [
-            FirstSuccess,
-            GenericForm[T],
-            GenericForm[OneParameterAlias[T]],
-            list[FirstSuccess],
-            Annotated[FirstSuccess, {"x": 1}],
-            Annotated[PlainAlias, 1],
-            "FirstSuccess",
-            (FirstSuccess, SecondSuccess),
-            None,
-            NoneType,
-        ],
-        ids=[
-            "form",
-            "generic_form",
-            "generic_form_filled_with_type_alias",
-            "list",
-            "unhashable",
-            "annotated_type_alias",
-            "string",
-            "tuple",
-            "none",
-            "none_type",
+            pytest.param(FirstSuccess, id="form"),
+            pytest.param(GenericForm[T], id="generic_form"),
+            pytest.param(
+                GenericForm[OneParameterAlias[T]], id="generic_form_filled_with_type_alias"
+            ),
+            pytest.param(list[FirstSuccess], id="list"),
+            pytest.param(Annotated[FirstSuccess, {"x": 1}], id="unhashable"),
+            pytest.param(Annotated[PlainAlias, 1], id="annotated_type_alias"),
+            pytest.param("FirstSuccess", id="string"),
+            pytest.param((FirstSuccess, SecondSuccess), id="tuple"),
+            pytest.param(None, id="none"),
+            pytest.param(NoneType, id="none_type"),
         ],
     )
     def test_calls_fill_generic_form_on_other_entries_with_map_and_already_seen(
@@ -1164,9 +1323,12 @@ class TestParseArg:
         with pytest.raises(PydanticSchemaGenerationError, match="cannot build"):
             _parse_arg(GenericForm[T], {})
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
-        "filled", [GenericForm[FirstItem], (FirstSuccess, SecondSuccess)], ids=["form", "tuple"]
+        "filled",
+        [
+            pytest.param(GenericForm[FirstItem], id="form"),
+            pytest.param((FirstSuccess, SecondSuccess), id="tuple"),
+        ],
     )
     def test_returns_fill_generic_form_result_as_one_item(self, fill_generic_form, filled):
         """A tuple written in place of a form must stay whole, not be split into forms."""
@@ -1175,61 +1337,102 @@ class TestParseArg:
 
 
 class TestRemoveRepeats:
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("values", "expected"),
         [
-            ((), ()),
-            ((FirstSuccess,), (FirstSuccess,)),
-            ((FirstSuccess, SecondSuccess), (FirstSuccess, SecondSuccess)),
-            (
+            pytest.param((), (), id="empty"),
+            pytest.param((FirstSuccess,), (FirstSuccess,), id="one"),
+            pytest.param(
+                (FirstSuccess, SecondSuccess), (FirstSuccess, SecondSuccess), id="no_repeats"
+            ),
+            pytest.param(
                 (FirstSuccess, OtherForms.FirstSuccess),
                 (FirstSuccess, OtherForms.FirstSuccess),
+                id="different_forms_with_same_name",
             ),
-            (
+            pytest.param(
                 (GenericForm[FirstItem], GenericForm[SecondItem]),
                 (GenericForm[FirstItem], GenericForm[SecondItem]),
+                id="generic_form_filled_two_ways",
             ),
-            (
+            pytest.param(
                 (GenericForm[FirstItem], OptionalFieldForm[FirstItem]),
                 (GenericForm[FirstItem], OptionalFieldForm[FirstItem]),
+                id="two_generic_forms_filled_the_same_way",
             ),
-            (
+            pytest.param(
                 (GenericForm[FirstItem | SecondItem], GenericForm[SecondItem | FirstItem]),
                 (GenericForm[FirstItem | SecondItem], GenericForm[SecondItem | FirstItem]),
+                id="generic_form_filled_with_union_in_two_orders",
             ),
-            (
+            pytest.param(
                 (GenericForm[PlainAlias], GenericForm[FirstSuccess | SecondSuccess]),
                 (GenericForm[PlainAlias], GenericForm[FirstSuccess | SecondSuccess]),
+                id="generic_form_filled_with_type_alias_and_its_union",
+                marks=pytest.mark.doc_example,
             ),
-            (
+            pytest.param(
                 (GenericForm[list[None]], GenericForm[list[NoneType]]),
                 (GenericForm[list[None]], GenericForm[list[NoneType]]),
+                id="generic_form_filled_with_list_of_none_and_of_none_type",
+                marks=pytest.mark.doc_example,
             ),
-            ((SuccessForm, FirstSuccess), (SuccessForm, FirstSuccess)),
-            ((FirstSuccess, SuccessForm), (FirstSuccess, SuccessForm)),
-            (
+            pytest.param(
+                (SuccessForm, FirstSuccess),
+                (SuccessForm, FirstSuccess),
+                id="form_after_its_base_class",
+            ),
+            pytest.param(
+                (FirstSuccess, SuccessForm),
+                (FirstSuccess, SuccessForm),
+                id="form_before_its_base_class",
+            ),
+            pytest.param(
                 (None, "FirstSuccess", int, list[FirstSuccess]),
                 (None, "FirstSuccess", int, list[FirstSuccess]),
+                id="values_that_are_not_forms",
             ),
-            ((FirstSuccess, "FirstSuccess"), (FirstSuccess, "FirstSuccess")),
-            ((None, NoneType), (None, NoneType)),
-            ((FirstSuccess, FirstSuccess, SecondSuccess), (FirstSuccess, SecondSuccess)),
-            ((FirstSuccess, SecondSuccess, FirstSuccess), (FirstSuccess, SecondSuccess)),
-            (
+            pytest.param(
+                (FirstSuccess, "FirstSuccess"),
+                (FirstSuccess, "FirstSuccess"),
+                id="form_and_its_name_as_string",
+            ),
+            pytest.param((None, NoneType), (None, NoneType), id="none_and_none_type"),
+            pytest.param(
+                (FirstSuccess, FirstSuccess, SecondSuccess),
+                (FirstSuccess, SecondSuccess),
+                id="repeat_next_to_first",
+            ),
+            pytest.param(
+                (FirstSuccess, SecondSuccess, FirstSuccess),
+                (FirstSuccess, SecondSuccess),
+                id="repeat_further_on",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
                 (FirstSuccess, SecondSuccess, FirstSuccess, FirstError, SecondSuccess),
                 (FirstSuccess, SecondSuccess, FirstError),
+                id="several_repeats",
             ),
-            ((FirstSuccess, FirstSuccess, FirstSuccess), (FirstSuccess,)),
-            ((list[FirstSuccess], list[FirstSuccess]), (list[FirstSuccess],)),
-            ((1, True), (1,)),
-            ((nan, nan), (nan,)),
-            ((Annotated[FirstSuccess, {"x": 1}],), (Annotated[FirstSuccess, {"x": 1}],)),
-            (
+            pytest.param(
+                (FirstSuccess, FirstSuccess, FirstSuccess), (FirstSuccess,), id="all_the_same"
+            ),
+            pytest.param(
+                (list[FirstSuccess], list[FirstSuccess]), (list[FirstSuccess],), id="equal_objects"
+            ),
+            pytest.param((1, True), (1,), id="equal_values_of_different_types"),
+            pytest.param((nan, nan), (nan,), id="same_object_not_equal_to_itself"),
+            pytest.param(
+                (Annotated[FirstSuccess, {"x": 1}],),
+                (Annotated[FirstSuccess, {"x": 1}],),
+                id="unhashable",
+            ),
+            pytest.param(
                 (Annotated[FirstSuccess, {"x": 1}], Annotated[FirstSuccess, {"x": 1}]),
                 (Annotated[FirstSuccess, {"x": 1}],),
+                id="repeated_unhashable",
             ),
-            (
+            pytest.param(
                 (
                     FirstSuccess,
                     Annotated[FirstSuccess, {"x": 1}],
@@ -1243,33 +1446,8 @@ class TestRemoveRepeats:
                     SecondSuccess,
                     Annotated[FirstSuccess, {"x": 2}],
                 ),
+                id="repeated_unhashable_between_forms",
             ),
-        ],
-        ids=[
-            "empty",
-            "one",
-            "no_repeats",
-            "different_forms_with_same_name",
-            "generic_form_filled_two_ways",
-            "two_generic_forms_filled_the_same_way",
-            "generic_form_filled_with_union_in_two_orders",
-            "generic_form_filled_with_type_alias_and_its_union",
-            "generic_form_filled_with_list_of_none_and_of_none_type",
-            "form_after_its_base_class",
-            "form_before_its_base_class",
-            "values_that_are_not_forms",
-            "form_and_its_name_as_string",
-            "none_and_none_type",
-            "repeat_next_to_first",
-            "repeat_further_on",
-            "several_repeats",
-            "all_the_same",
-            "equal_objects",
-            "equal_values_of_different_types",
-            "same_object_not_equal_to_itself",
-            "unhashable",
-            "repeated_unhashable",
-            "repeated_unhashable_between_forms",
         ],
     )
     def test_returns_each_value_once_in_first_place(self, values, expected):
@@ -1282,74 +1460,79 @@ class TestRemoveRepeats:
 
 
 class TestUnpackUnion:
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("target", "expected"),
         [
-            (FirstSuccess | SecondSuccess, (FirstSuccess, SecondSuccess)),
-            (SecondSuccess | FirstSuccess, (SecondSuccess, FirstSuccess)),
-            (T | FirstError, (T, FirstError)),
-            (FirstError | PlainAlias | SecondError, (FirstError, PlainAlias, SecondError)),
-            (FirstSuccess | None, (FirstSuccess, NoneType)),
-            (
+            pytest.param(
+                FirstSuccess | SecondSuccess,
+                (FirstSuccess, SecondSuccess),
+                id="two_forms",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                SecondSuccess | FirstSuccess,
+                (SecondSuccess, FirstSuccess),
+                id="two_forms_in_reverse",
+            ),
+            pytest.param(T | FirstError, (T, FirstError), id="with_type_parameter"),
+            pytest.param(
+                FirstError | PlainAlias | SecondError,
+                (FirstError, PlainAlias, SecondError),
+                id="with_type_alias",
+            ),
+            pytest.param(FirstSuccess | None, (FirstSuccess, NoneType), id="with_none"),
+            pytest.param(
                 list[FirstSuccess | SecondSuccess] | FirstError,
                 (list[FirstSuccess | SecondSuccess], FirstError),
+                id="with_list_of_union",
             ),
-            (
+            pytest.param(
                 Annotated[FirstSuccess, {"x": 1}] | FirstError,
                 (Annotated[FirstSuccess, {"x": 1}], FirstError),
+                id="with_unhashable",
             ),
-            (FirstSuccess, (FirstSuccess,)),
-            (T, (T,)),
-            (PlainAlias, (PlainAlias,)),
-            (OneParameterAlias[FirstError], (OneParameterAlias[FirstError],)),
-            (list[FirstSuccess], (list[FirstSuccess],)),
-            (list[FirstSuccess | SecondSuccess], (list[FirstSuccess | SecondSuccess],)),
-            (Annotated[FirstSuccess, 1], (Annotated[FirstSuccess, 1],)),
-            (Literal["a", "b"], (Literal["a", "b"],)),
-            (GenericForm[T], (GenericForm[T],)),
-            (type[FirstSuccess], (type[FirstSuccess],)),
-            ("FirstSuccess", ("FirstSuccess",)),
-            ((FirstSuccess, SecondSuccess), ((FirstSuccess, SecondSuccess),)),
-            (Any, (Any,)),
-            (None, (None,)),
-            (ANY, (ANY,)),
-            (FirstError | Never, (FirstError,)),
-            (FirstError | NoReturn, (FirstError,)),
-            (FirstError | Never | NoReturn | SecondError, (FirstError, SecondError)),
-            (Never | NoReturn, ()),
-            (Never, ()),
-            (NoReturn, ()),
-        ],
-        ids=[
-            "two_forms",
-            "two_forms_in_reverse",
-            "with_type_parameter",
-            "with_type_alias",
-            "with_none",
-            "with_list_of_union",
-            "with_unhashable",
-            "form",
-            "type_parameter",
-            "type_alias",
-            "filled_type_alias",
-            "list",
-            "list_of_union",
-            "annotated",
-            "literal",
-            "generic_form",
-            "type_of",
-            "string",
-            "tuple",
-            "any",
-            "none",
-            "equal_to_everything",
-            "with_never",
-            "with_no_return",
-            "with_never_and_no_return_between_forms",
-            "never_and_no_return_only",
-            "never",
-            "no_return",
+            pytest.param(FirstSuccess, (FirstSuccess,), id="form"),
+            pytest.param(T, (T,), id="type_parameter"),
+            pytest.param(PlainAlias, (PlainAlias,), id="type_alias"),
+            pytest.param(
+                OneParameterAlias[FirstError],
+                (OneParameterAlias[FirstError],),
+                id="filled_type_alias",
+            ),
+            pytest.param(list[FirstSuccess], (list[FirstSuccess],), id="list"),
+            pytest.param(
+                list[FirstSuccess | SecondSuccess],
+                (list[FirstSuccess | SecondSuccess],),
+                id="list_of_union",
+            ),
+            pytest.param(Annotated[FirstSuccess, 1], (Annotated[FirstSuccess, 1],), id="annotated"),
+            pytest.param(Literal["a", "b"], (Literal["a", "b"],), id="literal"),
+            pytest.param(GenericForm[T], (GenericForm[T],), id="generic_form"),
+            pytest.param(type[FirstSuccess], (type[FirstSuccess],), id="type_of"),
+            pytest.param("FirstSuccess", ("FirstSuccess",), id="string"),
+            pytest.param(
+                (FirstSuccess, SecondSuccess), ((FirstSuccess, SecondSuccess),), id="tuple"
+            ),
+            pytest.param(Any, (Any,), id="any"),
+            pytest.param(None, (None,), id="none"),
+            pytest.param(ANY, (ANY,), id="equal_to_everything"),
+            pytest.param(
+                FirstError | Never, (FirstError,), id="with_never", marks=pytest.mark.doc_example
+            ),
+            pytest.param(
+                FirstError | NoReturn,
+                (FirstError,),
+                id="with_no_return",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                FirstError | Never | NoReturn | SecondError,
+                (FirstError, SecondError),
+                id="with_never_and_no_return_between_forms",
+            ),
+            pytest.param(Never | NoReturn, (), id="never_and_no_return_only"),
+            pytest.param(Never, (), id="never"),
+            pytest.param(NoReturn, (), id="no_return"),
         ],
     )
     def test_returns_members_in_order_without_never_or_no_return(self, target, expected):
