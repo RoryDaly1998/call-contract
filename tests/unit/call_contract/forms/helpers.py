@@ -1,4 +1,4 @@
-from types import GenericAlias, NoneType
+from types import GenericAlias
 from typing import Never
 
 from pydantic import BaseModel
@@ -61,17 +61,6 @@ SUCCESS_PARAMETER, ERROR_PARAMETER = SharedErrorRequestForm.__pydantic_generic_m
 
 
 ### HELPERS FOR TestFillGenericForm ###
-
-
-class EqualToOtherClasses(type(BaseModel)):
-    def __eq__(cls, other):
-        return cls is other or other is BaseModel or other is NoneType
-
-    __hash__ = type.__hash__
-
-
-class FormEqualToOtherClasses[T](SuccessForm, metaclass=EqualToOtherClasses):
-    value: T | None = None
 
 
 class FormWithInheritedParameter(GenericForm):

@@ -16,6 +16,7 @@ from tests.helpers import (
     FirstItem,
     FirstSuccess,
     FixedSuccessRequestForm,
+    FormEqualToOtherClasses,
     FormInsideItselfAlias,
     GenericClass,
     GenericForm,
@@ -879,6 +880,16 @@ class TestGetFormsGenericForms:
                 build_request(TwoParameterFormRequestForm[Never, SecondItem]),
                 ((TwoParameterForm[Never, SecondItem],), ()),
                 id="never_for_first_of_two_parameters",
+            ),
+            pytest.param(
+                build_request(GenericFormRequestForm[((FirstItem, SecondItem),)]),
+                ((GenericForm[((FirstItem, SecondItem),)],), (SharedError,)),
+                id="tuple_value",
+            ),
+            pytest.param(
+                build_request(OptionalFieldFormRequestForm[FormEqualToOtherClasses[int]]),
+                ((OptionalFieldForm[FormEqualToOtherClasses[int]],), ()),
+                id="value_equal_to_none_type",
             ),
         ],
     )

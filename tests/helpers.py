@@ -1,4 +1,4 @@
-from types import new_class
+from types import NoneType, new_class
 from typing import Never, TypedDict
 
 from pydantic import BaseModel
@@ -10,6 +10,13 @@ type FormInsideItselfAlias = GenericForm[FormInsideItselfAlias]
 type OneParameterAlias[A] = A | SharedError
 type PlainAlias = FirstSuccess | SecondSuccess
 type TwoParameterAlias[A, B] = A | B
+
+
+class EqualToOtherClasses(type(BaseModel)):
+    def __eq__(cls, other):
+        return cls is other or other is BaseModel or other is NoneType
+
+    __hash__ = type.__hash__
 
 
 class FirstError(ErrorForm):
@@ -31,6 +38,10 @@ class SharedError(ErrorForm):
 
 class FixedSuccessRequestForm[E: ErrorForm = Never](RequestForm[FirstSuccess, E | SharedError]):
     pass
+
+
+class FormEqualToOtherClasses[T](SuccessForm, metaclass=EqualToOtherClasses):
+    value: T | None = None
 
 
 class GenericClass[T]:

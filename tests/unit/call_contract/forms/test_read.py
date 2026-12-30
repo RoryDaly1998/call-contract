@@ -11,6 +11,7 @@ from call_contract.forms import RequestForm, SuccessForm
 from call_contract.forms.read import (
     _fill_generic_form,
     _holds_placeholder,
+    _join_forms,
     _parse_alias,
     _parse_arg,
     _remove_repeats,
@@ -25,6 +26,7 @@ from tests.helpers import (
     FirstItem,
     FirstSuccess,
     FixedSuccessRequestForm,
+    FormEqualToOtherClasses,
     GenericClass,
     GenericForm,
     GenericFormSubclass,
@@ -71,7 +73,6 @@ from tests.unit.call_contract.forms.helpers import (
     TWO_STEP_LOOP,
     UNION_DEFAULT,
     D,
-    FormEqualToOtherClasses,
     FormWithInheritedParameter,
     MixinRequestForm,
     OtherAliases,
@@ -380,6 +381,12 @@ class TestGetForms:
 
 
 class TestFillGenericForm:
+    @pytest.fixture
+    def join_forms(self, mocker):
+        return mocker.patch(
+            "call_contract.forms.read._join_forms", side_effect=lambda forms: forms[0]
+        )
+
     @pytest.fixture(
         params=[
             pytest.param(list[FirstSuccess], id="list"),
@@ -432,7 +439,7 @@ class TestFillGenericForm:
         ],
     )
     def test_calls_parse_arg_on_each_type_parameter_left_in_order_with_map_and_already_seen(
-        self, parse_arg, entry, type_parameters
+        self, parse_arg, join_forms, entry, type_parameters
     ):
         param_map = {T: (FirstItem,)}
         already_seen = frozenset({U})
@@ -442,7 +449,13 @@ class TestFillGenericForm:
             call(type_parameter, param_map, already_seen) for type_parameter in type_parameters
         ]
 
-    def test_leaves_param_map_unchanged(self, parse_arg):
+    def test_calls_join_forms_on_forms_of_each_type_parameter_in_order(self, parse_arg, join_forms):
+        parse_arg.side_effect = [(), (FirstItem, SecondItem)]
+        join_forms.side_effect = [FirstItem, SecondItem]
+        _fill_generic_form(TwoParameterForm[T, U], {}, frozenset())
+        assert join_forms.call_args_list == [call(()), call((FirstItem, SecondItem))]
+
+    def test_leaves_param_map_unchanged(self, parse_arg, join_forms):
         """The caller uses the same map for its other entries, so a change would affect them."""
         param_map = {T: (FirstItem,)}
         _fill_generic_form(TwoParameterForm[T, U], param_map, frozenset())
@@ -454,354 +467,329 @@ class TestFillGenericForm:
             _fill_generic_form(GenericForm[T], {}, frozenset())
 
     @pytest.mark.doc_example
-    def test_propagates_pydantic_error_where_never_does_not_fit(self, parse_arg):
-        """No values means T becomes Never, and pydantic cannot build a list[Never] field."""
-        parse_arg.side_effect = [()]
+    def test_propagates_pydantic_error_where_never_does_not_fit(self, parse_arg, join_forms):
+        """pydantic cannot build the list[Never] field that this gives."""
+        join_forms.side_effect = [Never]
         with pytest.raises(PydanticSchemaGenerationError, match="typing.Never"):
             _fill_generic_form(GenericForm[T], {}, frozenset())
 
     @pytest.mark.parametrize(
-        ("entry", "parsed", "expected"),
+        ("entry", "joined", "expected"),
         [
             pytest.param(
                 FormEqualToOtherClasses[T],
-                [(FirstItem,)],
+                [FirstItem],
                 FormEqualToOtherClasses[FirstItem],
                 id="form_equal_to_base_model",
             ),
             pytest.param(
                 FormWithInheritedParameter,
-                [(FirstItem,)],
+                [FirstItem],
                 FormWithInheritedParameter[FirstItem],
                 id="inherited_type_parameter",
             ),
             pytest.param(
                 TwoParameterForm[T, U],
-                [(FirstItem,), (SecondItem,)],
+                [FirstItem, SecondItem],
                 TwoParameterForm[FirstItem, SecondItem],
                 id="two_type_parameters",
             ),
             pytest.param(
                 ThreeParameterForm[T, U, D],
-                [(FirstItem,), (SecondItem,), (int,)],
+                [FirstItem, SecondItem, int],
                 ThreeParameterForm[FirstItem, SecondItem, int],
                 id="three_type_parameters",
             ),
             pytest.param(
                 TwoParameterForm[T, T],
-                [(FirstItem,)],
+                [FirstItem],
                 TwoParameterForm[FirstItem, FirstItem],
                 id="same_type_parameter_twice",
             ),
             pytest.param(
                 OptionalFieldForm[T],
-                [()],
+                [Never],
                 OptionalFieldForm[Never],
-                id="no_values_where_never_fits",
+                id="never_where_it_fits",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 TwoParameterForm[T, U],
-                [(), (SecondItem,)],
+                [Never, SecondItem],
                 TwoParameterForm[Never, SecondItem],
-                id="no_values_then_one_value",
+                id="never_then_other_value",
             ),
             pytest.param(
                 TwoParameterForm[T, U],
-                [(FirstItem,), ()],
+                [FirstItem, Never],
                 TwoParameterForm[FirstItem, Never],
-                id="one_value_then_no_values",
+                id="other_value_then_never",
             ),
             pytest.param(
                 GenericForm[T],
-                [(FirstItem,)],
+                [FirstItem],
                 GenericForm[FirstItem],
                 id="one_value",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 OptionalFieldForm[T],
-                [("FirstItem",)],
+                ["FirstItem"],
                 OptionalFieldForm["FirstItem"],
                 id="string_value",
             ),
-            pytest.param(OptionalFieldForm[T], [(None,)], OptionalFieldForm[None], id="none_value"),
+            pytest.param(OptionalFieldForm[T], [None], OptionalFieldForm[None], id="none_value"),
             pytest.param(
                 GenericForm[list[T]],
-                [(None,)],
+                [None],
                 GenericForm[list[None]],
                 id="none_value_inside_list",
             ),
             pytest.param(
                 GenericForm[T],
-                [(FirstItem, SecondItem)],
+                [FirstItem | SecondItem],
                 GenericForm[FirstItem | SecondItem],
-                id="two_values",
+                id="union_value",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 GenericForm[T],
-                [(FirstItem, SecondItem, int)],
-                GenericForm[FirstItem | SecondItem | int],
-                id="three_values",
-            ),
-            pytest.param(
-                GenericForm[T],
-                [(FirstItem, FirstItem)],
-                GenericForm[FirstItem],
-                id="same_value_twice",
-            ),
-            pytest.param(
-                GenericForm[T],
-                [(FirstItem, NoneType)],
+                [FirstItem | NoneType],
                 GenericForm[FirstItem | None],
-                id="one_value_and_none",
+                id="union_value_with_none",
             ),
             pytest.param(
                 GenericForm,
-                [(FirstItem,)],
+                [FirstItem],
                 GenericForm[FirstItem],
                 id="without_brackets",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 GenericFormSubclass,
-                [(FirstItem,)],
+                [FirstItem],
                 GenericFormSubclass[FirstItem],
                 id="subclass_without_brackets",
             ),
             pytest.param(
                 TwoParameterForm[FirstItem, T],
-                [(SecondItem,)],
+                [SecondItem],
                 TwoParameterForm[FirstItem, SecondItem],
                 id="partly_filled",
             ),
             pytest.param(
                 ThreeParameterForm[T, int, U],
-                [(FirstItem,), (SecondItem,)],
+                [FirstItem, SecondItem],
                 ThreeParameterForm[FirstItem, int, SecondItem],
                 id="partly_filled_in_the_middle",
             ),
             pytest.param(
                 TwoParameterForm[PlainAlias, T],
-                [(FirstItem,)],
+                [FirstItem],
                 TwoParameterForm[PlainAlias, FirstItem],
                 id="partly_filled_with_type_alias",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 GenericForm[list[T]],
-                [(FirstItem,)],
+                [FirstItem],
                 GenericForm[list[FirstItem]],
                 id="type_parameter_inside_list",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 GenericForm[OptionalFieldForm[T]],
-                [(FirstItem,)],
+                [FirstItem],
                 GenericForm[OptionalFieldForm[FirstItem]],
                 id="type_parameter_inside_generic_form",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 GenericForm[T | SecondItem],
-                [(FirstItem,)],
+                [FirstItem],
                 GenericForm[FirstItem | SecondItem],
                 id="type_parameter_inside_union",
             ),
             pytest.param(
                 GenericForm[OneParameterAlias[T]],
-                [(FirstItem,)],
+                [FirstItem],
                 GenericForm[OneParameterAlias[FirstItem]],
                 id="type_parameter_inside_type_alias",
             ),
             pytest.param(
                 SelfContainingForm[T],
-                [(FirstItem,)],
+                [FirstItem],
                 SelfContainingForm[FirstItem],
                 id="form_that_contains_itself",
             ),
             pytest.param(
-                GenericModel[T], [(int,)], GenericModel[int], id="pydantic_model_that_is_not_a_form"
+                GenericModel[T], [int], GenericModel[int], id="pydantic_model_that_is_not_a_form"
             ),
             pytest.param(
-                OptionalFieldForm[T], [(NoneType,)], OptionalFieldForm[None], id="none_type_value"
+                OptionalFieldForm[T], [NoneType], OptionalFieldForm[None], id="none_type_value"
             ),
             pytest.param(
                 OptionalFieldForm[T],
-                [(FormEqualToOtherClasses[int],)],
+                [FormEqualToOtherClasses[int]],
                 OptionalFieldForm[FormEqualToOtherClasses[int]],
                 id="value_equal_to_none_type",
             ),
             pytest.param(
                 TwoParameterForm[NoneType, T],
-                [(FirstItem,)],
+                [FirstItem],
                 TwoParameterForm[None, FirstItem],
                 id="none_type_already_filled_in",
             ),
             pytest.param(
                 OptionalFieldForm[T | None],
-                [(None,)],
+                [None],
                 OptionalFieldForm[None],
                 id="none_value_inside_union_with_none",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 TwoParameterForm[T, U | None],
-                [(FirstItem,), (None,)],
+                [FirstItem, None],
                 TwoParameterForm[FirstItem, None],
                 id="none_value_inside_union_after_other_value",
             ),
             pytest.param(
                 OptionalFieldForm[T | None],
-                [()],
+                [Never],
                 OptionalFieldForm[None],
-                id="no_values_inside_union_with_none",
+                id="never_inside_union_with_none",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 OptionalFieldForm[list[T | None]],
-                [(FirstItem,)],
+                [FirstItem],
                 OptionalFieldForm[list[FirstItem | None]],
                 id="one_value_inside_list_of_union_with_none",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 OptionalFieldForm[list[T | None]],
-                [(None,)],
+                [None],
                 OptionalFieldForm[list[NoneType]],
                 id="none_value_in_union_inside_list_becomes_none_type",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 OptionalFieldForm[list[T | None]],
-                [()],
+                [Never],
                 OptionalFieldForm[list[NoneType]],
-                id="no_values_in_union_inside_list_becomes_none_type",
+                id="never_in_union_inside_list_becomes_none_type",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 OptionalFieldForm[list[T]],
-                [(NoneType,)],
+                [NoneType],
                 OptionalFieldForm[list[NoneType]],
                 id="none_type_value_inside_list_kept",
             ),
             pytest.param(
                 OptionalFieldForm[OptionalFieldForm[T | None]],
-                [(None,)],
+                [None],
                 OptionalFieldForm[OptionalFieldForm[NoneType]],
                 id="none_value_in_union_inside_generic_form_becomes_none_type",
             ),
         ],
     )
-    def test_returns_exact_class_for_parsed_values(self, parse_arg, entry, parsed, expected):
+    def test_returns_exact_class_for_joined_values(
+        self, parse_arg, join_forms, entry, joined, expected
+    ):
         """pydantic keeps one class for each way a form is filled, so it must be that exact one."""
-        parse_arg.side_effect = parsed
+        join_forms.side_effect = joined
         assert _fill_generic_form(entry, {}, frozenset()) is expected
 
     @pytest.mark.parametrize(
-        ("parsed", "expected"),
+        ("joined", "expected"),
         [
             pytest.param(
-                (Annotated[FirstItem, {"x": 1}],),
                 Annotated[FirstItem, {"x": 1}],
-                id="one_unhashable_value",
+                Annotated[FirstItem, {"x": 1}],
+                id="unhashable_value",
             ),
-            pytest.param(
-                (Annotated[FirstItem, {"x": 1}], SecondItem),
-                Annotated[FirstItem, {"x": 1}] | SecondItem,
-                id="unhashable_value_and_other_value",
-            ),
-            pytest.param(((FirstItem, SecondItem),), (FirstItem, SecondItem), id="tuple_value"),
+            pytest.param((FirstItem, SecondItem), (FirstItem, SecondItem), id="tuple_value"),
         ],
     )
-    def test_returns_class_with_parsed_values_as_argument(self, parse_arg, parsed, expected):
+    def test_returns_class_with_joined_value_as_argument(
+        self, parse_arg, join_forms, joined, expected
+    ):
         """A class written here would be a new one each time, or would hide a tuple being split."""
-        parse_arg.side_effect = [parsed]
+        join_forms.side_effect = [joined]
         filled_form = _fill_generic_form(GenericForm[T], {}, frozenset())
         assert vars(filled_form)["__pydantic_generic_metadata__"]["args"] == (expected,)
 
     @pytest.mark.parametrize(
-        ("entry", "parsed", "expected"),
+        ("entry", "joined", "expected"),
         [
             pytest.param(
                 list[T],
-                [(FirstItem,)],
+                [FirstItem],
                 list[FirstItem],
                 id="list",
             ),
             pytest.param(
                 GenericClass[T],
-                [(FirstItem,)],
+                [FirstItem],
                 GenericClass[FirstItem],
                 id="plain_generic_class",
             ),
             pytest.param(
                 Annotated[T, {"x": 1}],
-                [(FirstItem,)],
+                [FirstItem],
                 Annotated[FirstItem, {"x": 1}],
                 id="unhashable_annotated",
             ),
             pytest.param(
                 dict[U, T],
-                [(str,), (FirstItem,)],
+                [str, FirstItem],
                 dict[str, FirstItem],
                 id="two_type_parameters",
             ),
             pytest.param(
                 dict[str, T],
-                [(FirstItem,)],
+                [FirstItem],
                 dict[str, FirstItem],
                 id="partly_filled",
             ),
             pytest.param(
                 list[T],
-                [(FirstItem, SecondItem)],
-                list[FirstItem | SecondItem],
-                id="two_values",
-            ),
-            pytest.param(
-                list[T],
-                [()],
-                list[Never],
-                id="no_values",
-            ),
-            pytest.param(
-                list[T],
-                [(None,)],
+                [None],
                 list[None],
                 id="none_value",
             ),
             pytest.param(
                 list[T | None],
-                [(None,)],
+                [None],
                 list[NoneType],
                 id="none_value_inside_union_becomes_none_type",
             ),
             pytest.param(
                 list[GenericForm[T]],
-                [(FirstItem,)],
+                [FirstItem],
                 list[GenericForm[FirstItem]],
                 id="generic_form_inside",
             ),
             pytest.param(
                 list[GenericForm],
-                [(FirstItem,)],
+                [FirstItem],
                 list[GenericForm[FirstItem]],
                 id="generic_form_without_brackets_inside",
             ),
             pytest.param(
                 list[OneParameterAlias[T]],
-                [(FirstItem,)],
+                [FirstItem],
                 list[OneParameterAlias[FirstItem]],
                 id="type_alias_inside",
             ),
         ],
     )
-    def test_returns_type_that_is_not_pydantic_class_for_parsed_values(
-        self, parse_arg, entry, parsed, expected
+    def test_returns_type_that_is_not_pydantic_class_for_joined_values(
+        self, parse_arg, join_forms, entry, joined, expected
     ):
-        parse_arg.side_effect = parsed
+        join_forms.side_effect = joined
         assert _fill_generic_form(entry, {}, frozenset()) == expected
 
 
@@ -837,6 +825,54 @@ class TestHoldsPlaceholder:
     )
     def test_returns_whether_type_holds_placeholder(self, value, expected):
         assert _holds_placeholder(value) is expected
+
+
+class TestJoinForms:
+    @pytest.mark.parametrize(
+        "form",
+        [
+            pytest.param(FirstItem, id="form"),
+            pytest.param(None, id="none"),
+            pytest.param("FirstItem", id="string"),
+            pytest.param((FirstItem, SecondItem), id="tuple"),
+            pytest.param(Annotated[FirstItem, {"x": 1}], id="unhashable"),
+            pytest.param(FirstItem | SecondItem, id="union"),
+        ],
+    )
+    def test_returns_only_form_unchanged(self, form):
+        assert _join_forms((form,)) is form
+
+    @pytest.mark.doc_example
+    def test_returns_never_when_there_are_no_forms(self):
+        assert _join_forms(()) is Never
+
+    @pytest.mark.parametrize(
+        ("forms", "expected"),
+        [
+            pytest.param(
+                (FirstItem, SecondItem),
+                (FirstItem, SecondItem),
+                id="two_forms",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param((SecondItem, FirstItem), (SecondItem, FirstItem), id="two_in_reverse"),
+            pytest.param(
+                (FirstItem, SecondItem, int), (FirstItem, SecondItem, int), id="three_forms"
+            ),
+            pytest.param((FirstItem, None), (FirstItem, NoneType), id="form_and_none"),
+            pytest.param(
+                (Annotated[FirstItem, {"x": 1}], SecondItem),
+                (Annotated[FirstItem, {"x": 1}], SecondItem),
+                id="unhashable_and_form",
+            ),
+        ],
+    )
+    def test_returns_union_with_members_in_order_given(self, forms, expected):
+        """Unions are equal in any order, so this compares their members instead."""
+        assert get_args(_join_forms(forms)) == expected
+
+    def test_returns_form_given_twice_as_itself(self):
+        assert _join_forms((FirstItem, FirstItem)) is FirstItem
 
 
 class TestParseAlias:

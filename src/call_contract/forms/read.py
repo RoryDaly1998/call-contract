@@ -77,9 +77,9 @@ def _fill_generic_form(
     """Return a generic form, or other type in brackets, with its type parameters filled in.
 
     SearchResults[T], with T holding Issue in param_map, gives SearchResults[Issue], and
-    list[T] gives list[Issue]. Each type parameter is filled by _parse_arg. Several forms become
-    a union, and no forms become Never, which pydantic rejects if the form cannot use it. An
-    entry with no type parameters left to fill, such as a plain class, is returned unchanged.
+    list[T] gives list[Issue]. Each type parameter is filled by _parse_arg, and _join_forms turns
+    the forms it gives back into one type. An entry with no type parameters left to fill, such
+    as a plain class, is returned unchanged.
 
     The result is rebuilt from the form's original class with every argument, so a partly
     filled form such as Pair[Issue, T] gives the same class as writing Pair[Issue, User].
@@ -107,24 +107,9 @@ def _fill_generic_form(
     if not parameters:
         return entry
 
-    filled_params: list[Any] = []
-
-    for parameter in parameters:
-        parsed_arg = _parse_arg(parameter, param_map, already_seen)
-
-        if not parsed_arg:
-            # An empty tuple means the parameter was filled with Never. Skipping it would shift
-            # every later parameter into the wrong place, so Never is put back. Whether a form
-            # can use Never depends on its fields.
-            filled_params.append(Never)
-        elif len(parsed_arg) == 1:
-            # Not joined like the forms below, because Union[(None,)] gives NoneType. The check
-            # at the end would miss that if it were nested, as in Page[list[T]].
-            filled_params.append(parsed_arg[0])
-        else:
-            # Several forms came from a union that _parse_arg split,
-            # so they are joined back into it.
-            filled_params.append(Union[parsed_arg])  # noqa: UP007
+    filled_params: tuple[Any, ...] = tuple(
+        _join_forms(_parse_arg(parameter, param_map, already_seen)) for parameter in parameters
+    )
 
     # The class with no brackets, such as Pair. Its origin is None if it has no brackets already.
     generic_class = entry_to_fill.__pydantic_generic_metadata__["origin"] or entry_to_fill
@@ -132,7 +117,7 @@ def _fill_generic_form(
     # Filling entry_to_fill directly works out every argument, but gives a new class when it was
     # partly filled. pydantic's types also allow a PydanticRecursiveRef, which it returns only
     # while still building this same class, so the cast is safe here.
-    filled_entry = cast(type[BaseModel], entry_to_fill[tuple(filled_params)])
+    filled_entry = cast(type[BaseModel], entry_to_fill[filled_params])
 
     # Every argument, such as (Issue, User) for Pair[Issue, T] with T filled as User. A union
     # turns None into NoneType, which pydantic builds a different class for, so it is changed
@@ -163,6 +148,23 @@ def _holds_placeholder(value: object) -> bool:
 
     # Search through every layer.
     return any(_holds_placeholder(arg) for arg in args)
+
+
+def _join_forms(forms: tuple[object, ...]) -> object:
+    """Join a tuple of forms into one type, the reverse of _unpack_union.
+
+    Several forms give their union and one form gives itself. No forms give Never, so that the
+    type parameter still has a value and the ones after it keep their places. pydantic rejects
+    Never if the form being filled cannot use it.
+    """
+    if not forms:
+        return Never
+
+    # One form is not joined, because Union[(None,)] gives NoneType instead of None.
+    if len(forms) == 1:
+        return forms[0]
+
+    return Union[forms]  # noqa: UP007
 
 
 def _parse_alias(
