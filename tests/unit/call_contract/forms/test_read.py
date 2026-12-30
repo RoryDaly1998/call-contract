@@ -910,13 +910,30 @@ class TestParseAlias:
             ),
         ],
     )
-    def test_calls_parse_arg_on_definition_with_map_of_own_type_parameters(
+    def test_calls_parse_arg_on_definition_with_own_type_parameters_added_to_map(
         self, parse_arg, entry, alias, parsed_values, expected
     ):
-        """The definition can use only the alias's own type parameters, not the caller's."""
+        """An alias inside a generic class can use the class's type parameters, so they are kept."""
         parse_arg.side_effect = [*parsed_values, ()]
-        _parse_alias(entry, {T: (ThirdError,)}, frozenset())
-        parse_arg.assert_called_with(alias.__value__, expected, ANY)
+        param_map = {T: (ThirdError,), D: (SecondSuccess,)}
+        _parse_alias(entry, param_map, frozenset({OtherAliases.PlainAlias}))
+        parse_arg.assert_called_with(alias.__value__, {**param_map, **expected}, ANY)
+
+    @pytest.mark.parametrize(
+        "param_map",
+        [
+            pytest.param({ALIAS_PARAMETER: (SecondError,)}, id="other_form_in_map"),
+            pytest.param({ALIAS_PARAMETER: ()}, id="no_forms_in_map"),
+        ],
+    )
+    def test_calls_parse_arg_on_definition_with_value_in_brackets_over_one_in_map(
+        self, parse_arg, param_map
+    ):
+        """A request base can list an alias's own type parameter, so the map may already hold it."""
+        _parse_alias(OneParameterAlias[FirstError], param_map, frozenset())
+        parse_arg.assert_called_with(
+            OneParameterAlias.__value__, {ALIAS_PARAMETER: (FirstError,)}, ANY
+        )
 
     def test_leaves_param_map_unchanged(self, parse_arg):
         """The caller uses the same map for its other entries, so a change would affect them."""

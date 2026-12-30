@@ -59,6 +59,7 @@ from tests.integration.call_contract.forms.helpers import (
     AliasOfNone,
     AliasOfOneAlias,
     AliasOfSameNameAlias,
+    AliasParameterRequestForm,
     AliasRequestForm,
     AllDefaultsRequestForm,
     BareFormBesideParameterAlias,
@@ -177,6 +178,9 @@ from tests.integration.call_contract.forms.helpers import (
     TwoParameterFormRequestForm,
     TwoStepLoopAlias,
     TwoStepLoopRequestForm,
+    UndeclaredDefaultRequestForm,
+    UndeclaredItemRequestForm,
+    UndeclaredParameterAlias,
     UndeclaredParameterRequestForm,
     UnfilledDefaultRequestForm,
     UnfilledFormSubclass,
@@ -1197,6 +1201,34 @@ class TestGetFormsAliasParameters:
                 ((FirstSuccess,), (FirstError,)),
                 id="unused_parameter_before_used_one",
             ),
+            pytest.param(
+                build_request(AliasParameterRequestForm[SecondError]),
+                ((FirstSuccess,), (SecondError, FirstError, SharedError)),
+                id="same_parameter_in_request_base_with_other_value",
+            ),
+            pytest.param(
+                build_request(AliasParameterRequestForm[Never]),
+                ((FirstSuccess,), (FirstError, SharedError)),
+                id="same_parameter_in_request_base_with_never",
+            ),
+            pytest.param(
+                build_request(UndeclaredParameterRequestForm[SecondError]),
+                ((FirstSuccess,), (SecondError, FirstError)),
+                id="undeclared_parameter_of_request_base",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                build_request(UndeclaredDefaultRequestForm),
+                ((FirstSuccess,), (SecondError, SharedError, ThirdError)),
+                id="undeclared_parameter_left_to_default",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                build_request(UndeclaredDefaultRequestForm[FirstError]),
+                ((FirstSuccess,), (FirstError, SharedError, ThirdError)),
+                id="undeclared_default_replaced_through_inner_alias",
+                marks=pytest.mark.doc_example,
+            ),
         ],
     )
     def test_returns_forms_from_type_alias_with_parameters(self, request_class, expected):
@@ -1298,6 +1330,12 @@ class TestGetFormsAliasesWithGenericForms:
                     (ThirdError, SharedError, GenericErrorForm[FirstItem | SecondItem]),
                 ),
                 id="every_feature_with_defaults",
+            ),
+            pytest.param(
+                build_request(UndeclaredItemRequestForm[FirstItem]),
+                ((GenericForm[FirstItem], SecondSuccess), ()),
+                id="form_filled_with_undeclared_parameter_of_request_base",
+                marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 build_request(EveryFeatureLayerRequestForm[SecondItem, SharedError]),
@@ -1701,7 +1739,7 @@ class TestGetFormsErrors:
                 id="unfilled_generic_form_in_alias_with_parameter_of_same_name",
             ),
             pytest.param(
-                build_request(UndeclaredParameterRequestForm[SecondError]),
+                build_request(RequestForm[FirstSuccess, UndeclaredParameterAlias]),
                 "Type parameter E is left unfilled",
                 id="unfilled_parameter_alias_does_not_declare",
             ),

@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from call_contract.forms import ErrorForm, RequestForm, SuccessForm
 from tests.helpers import (
+    ALIAS_PARAMETER,
     FirstError,
     FirstItem,
     FirstSuccess,
@@ -46,6 +47,7 @@ type ItemAlias[I] = I | SecondItem
 type MissingDefaultAlias[A = TypeCheckingOnlyForm] = A
 type NeverAlias = Never
 type SuccessAlias[A] = A | SecondSuccess
+type UndeclaredParameterAlias = UNDECLARED_PARAMETER | FirstError
 
 
 class AliasInFormRequestForm[T](RequestForm[GenericForm[ItemAlias[T]]]):
@@ -104,8 +106,17 @@ class TwoParameterFormRequestForm[A, B](RequestForm[TwoParameterForm[A, B]]):
     pass
 
 
+class UndeclaredParameterRequestForm[E: ErrorForm](
+    RequestForm[FirstSuccess, UndeclaredParameterAlias]
+):
+    pass
+
+
 class UnusedLoopRequestForm[S: SuccessForm = FirstSuccess, X = X](RequestForm[S]):
     pass
+
+
+(UNDECLARED_PARAMETER,) = UndeclaredParameterRequestForm.__pydantic_generic_metadata__["parameters"]
 
 
 ### HELPERS FOR TestGetFormsPlainRequests ###
@@ -470,17 +481,36 @@ class SameNameAliases:
 ### HELPERS FOR TestGetFormsAliasParameters ###
 
 
+type AliasOfUndeclaredDefaultAlias = UndeclaredDefaultAlias[SharedError] | ThirdError
 type EarlierDefaultAlias[A, B = OneParameterAlias[A]] = B | ThirdError
 type NeverDefaultAlias[A = Never] = A | SharedError
 type OuterAlias[A] = TwoParameterAlias[A, SecondError] | ThirdError
 type SwappedAlias[A, B] = TwoParameterAlias[B, A]
 type ThreeParameterAlias[A, B, C] = SharedError | C | A | B | SecondSharedError
+type UndeclaredDefaultAlias[A] = A | UNDECLARED_DEFAULT_PARAMETER
 type UnusedFirstParameterAlias[A, B] = B
 type UnusedParameterAlias[A] = FirstError
 
 
+class AliasParameterRequestForm(
+    RequestForm[FirstSuccess, ALIAS_PARAMETER | OneParameterAlias[FirstError]]
+):
+    pass
+
+
 class AliasRequestForm[S: SuccessForm, E: ErrorForm = Never](RequestForm[S, OneParameterAlias[E]]):
     pass
+
+
+class UndeclaredDefaultRequestForm[E: ErrorForm = SecondError](
+    RequestForm[FirstSuccess, E | AliasOfUndeclaredDefaultAlias]
+):
+    pass
+
+
+(UNDECLARED_DEFAULT_PARAMETER,) = UndeclaredDefaultRequestForm.__pydantic_generic_metadata__[
+    "parameters"
+]
 
 
 ### HELPERS FOR TestGetFormsAliasesWithGenericForms ###
@@ -500,6 +530,7 @@ type RecursiveItemAlias = FirstItem | list[RecursiveItemAlias]
 type SeveralFormsAlias[A, B] = (
     GenericForm[A] | SecondSuccess | GenericForm[list[B]] | GenericForm[OptionalFieldForm[B]]
 )
+type UndeclaredItemAlias = GenericForm[UNDECLARED_ITEM_PARAMETER] | SecondSuccess
 
 
 class AliasDefaultItemRequestForm[T = ItemAlias[FirstItem]](RequestForm[GenericForm[T]]):
@@ -532,6 +563,13 @@ class EveryFeatureLayerRequestForm[T = FirstItem, E: ErrorForm = Never](
 
 class RepeatThroughAliasRequestForm[T](RequestForm[GenericFormAlias[T] | GenericForm[FirstItem]]):
     pass
+
+
+class UndeclaredItemRequestForm[T](RequestForm[GenericForm[T] | UndeclaredItemAlias]):
+    pass
+
+
+(UNDECLARED_ITEM_PARAMETER,) = UndeclaredItemRequestForm.__pydantic_generic_metadata__["parameters"]
 
 
 ### HELPERS FOR TestGetFormsValuesThatAreNotForms ###
@@ -587,7 +625,6 @@ type TooManyValuesInsideAlias[A] = OneParameterAlias[A, A]
 type TooManyValuesLoopAlias[A] = TooManyValuesLoopAlias[A, A] | FirstError
 type TwoParameterFormAlias[A, B] = TwoParameterForm[A, B]
 type TwoStepLoopAlias = OtherStepLoopAlias | FirstError
-type UndeclaredParameterAlias = UNDECLARED_PARAMETER | FirstError
 
 
 class AliasLoopDefaultRequestForm[S: SuccessForm = SelfLoopAlias](RequestForm[S]):
@@ -628,12 +665,6 @@ class TwoStepLoopRequestForm[S: SuccessForm = P, P: SuccessForm = S](RequestForm
     pass
 
 
-class UndeclaredParameterRequestForm[E: ErrorForm](
-    RequestForm[FirstSuccess, UndeclaredParameterAlias]
-):
-    pass
-
-
 class UnfilledDefaultRequestForm[A: SuccessForm, B: SuccessForm = A](RequestForm[B]):
     pass
 
@@ -656,4 +687,3 @@ def define_request_form_with_looping_field():
 
 
 _, LOOP_PARAMETER, _ = ThreeStepLoopRequestForm.__pydantic_generic_metadata__["parameters"]
-(UNDECLARED_PARAMETER,) = UndeclaredParameterRequestForm.__pydantic_generic_metadata__["parameters"]

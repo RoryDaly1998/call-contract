@@ -1,6 +1,6 @@
 # call-contract implementation roadmap
 
-**Status:** step 2 in progress. **Last updated:** 2026-12-29.
+**Status:** step 2 in progress. **Last updated:** 2026-12-30.
 
 The order to build v0 in, and roughly how each part works. [design.md](design.md) is the source of truth for the detail, and every § number here refers to it. Edge cases are left out on purpose: they are worked through when each step is built.
 
@@ -69,6 +69,7 @@ The target is a contract with a JSON body, one success form and one error form, 
 - **`Contract` runs a list of small checks when a class is defined (§10.1).** Each check looks for one mistake and raises a `ContractError` that names the contract, the problem and the fix.
 - **They come after the features they check.** Most depend on markers, encodings and forms that exist only after steps 3 to 5.
 - **Start with the mistakes people will make most:** a missing setting, a class that is not a form, and URL placeholders that do not match the path fields. Then add the rest of §10.1.
+- **Two alias checks look inside a form's brackets (§4).** One finds an alias that uses a type parameter it does not declare, because the form could then accept anything. The other finds an alias that has type parameters and names itself, which now ends in Python's `RecursionError`. The second has to come before the forms are read, because reading them is what recurses.
 
 ### Step 7: Type checking
 

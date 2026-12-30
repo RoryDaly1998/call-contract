@@ -137,9 +137,9 @@ def _parse_alias(
 
     With type WithShared[E] = E | RateLimited, WithShared[NotFound] gives NotFound and
     RateLimited. The values in the brackets are written outside the alias, so they are filled
-    in from param_map. The alias's definition can only use its own type parameters, so it is
-    filled in from a new map that holds just those. One left out of the brackets takes its
-    default.
+    in from param_map. The definition is filled in from param_map too, with the alias's own type
+    parameters added, because an alias written inside a generic class can use that class's type
+    parameters. One left out of the brackets takes its default.
 
     Raises ContractError if the alias is given more values than it has type parameters, or if
     it is in already_seen, which means it leads back to itself.
@@ -169,7 +169,11 @@ def _parse_alias(
         )
 
     arg_list = [_parse_arg(arg, param_map, already_seen) for arg in get_args(entry)]
-    alias_map = dict(zip(type_params, arg_list, strict=False))
+
+    # Start from the caller's map, in case the alias is written inside a generic class and uses
+    # that class's type parameters. The alias's own go last, so the values in its brackets win.
+    # strict=False because values can be left out, and those type parameters take their default.
+    alias_map = {**param_map, **dict(zip(type_params, arg_list, strict=False))}
 
     return _parse_arg(alias.__value__, alias_map, already_seen | {alias})
 
