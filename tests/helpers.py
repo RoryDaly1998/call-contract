@@ -63,6 +63,10 @@ class PlainClass:
     pass
 
 
+class PydanticRecursiveRef(SuccessForm):
+    pass
+
+
 class ReorderedParametersRequestForm[E: ErrorForm, T, S: SuccessForm](RequestForm[S, E]):
     pass
 

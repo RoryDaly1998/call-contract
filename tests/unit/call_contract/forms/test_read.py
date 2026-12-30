@@ -10,6 +10,7 @@ from call_contract.exceptions import ContractError
 from call_contract.forms import RequestForm, SuccessForm
 from call_contract.forms.read import (
     _fill_generic_form,
+    _holds_placeholder,
     _parse_alias,
     _parse_arg,
     _remove_repeats,
@@ -33,6 +34,7 @@ from tests.helpers import (
     OtherForms,
     PlainAlias,
     PlainClass,
+    PydanticRecursiveRef,
     ReorderedParametersRequestForm,
     SecondError,
     SecondItem,
@@ -60,6 +62,7 @@ from tests.unit.call_contract.forms.helpers import (
     NONE_DEFAULT,
     OTHER_D,
     OTHER_T,
+    PLACEHOLDER,
     SECOND_ALIAS_PARAMETER,
     SELF_LOOP,
     SUCCESS_PARAMETER,
@@ -74,6 +77,7 @@ from tests.unit.call_contract.forms.helpers import (
     OtherAliases,
     OtherClasses,
     OtherRequestForms,
+    PlaceholderAlias,
     T,
     U,
     fill_alias,
@@ -379,8 +383,7 @@ class TestFillGenericForm:
     @pytest.fixture(
         params=[
             pytest.param(list[FirstSuccess], id="list"),
-            pytest.param(list[T], id="list_of_type_parameter"),
-            pytest.param(GenericClass[T], id="non_pydantic_generic_of_type_parameter"),
+            pytest.param(GenericClass[int], id="filled_non_pydantic_generic"),
             pytest.param(Annotated[FirstSuccess, {"x": 1}], id="unhashable_annotated"),
             pytest.param(Literal["x"], id="literal"),
             pytest.param(None, id="none"),
@@ -419,6 +422,13 @@ class TestFillGenericForm:
             pytest.param(TwoParameterForm[T, U], [T, U], id="two"),
             pytest.param(TwoParameterForm[U, T], [U, T], id="two_in_reverse"),
             pytest.param(GenericForm, [*GenericForm.__type_params__], id="without_brackets"),
+            pytest.param(list[T], [T], id="list"),
+            pytest.param(dict[U, T], [U, T], id="dict_with_two_in_reverse"),
+            pytest.param(
+                list[GenericForm],
+                [*GenericForm.__type_params__],
+                id="without_brackets_inside_list",
+            ),
         ],
     )
     def test_calls_parse_arg_on_each_type_parameter_left_in_order_with_map_and_already_seen(
@@ -710,6 +720,123 @@ class TestFillGenericForm:
         parse_arg.side_effect = [parsed]
         filled_form = _fill_generic_form(GenericForm[T], {}, frozenset())
         assert vars(filled_form)["__pydantic_generic_metadata__"]["args"] == (expected,)
+
+    @pytest.mark.parametrize(
+        ("entry", "parsed", "expected"),
+        [
+            pytest.param(
+                list[T],
+                [(FirstItem,)],
+                list[FirstItem],
+                id="list",
+            ),
+            pytest.param(
+                GenericClass[T],
+                [(FirstItem,)],
+                GenericClass[FirstItem],
+                id="plain_generic_class",
+            ),
+            pytest.param(
+                Annotated[T, {"x": 1}],
+                [(FirstItem,)],
+                Annotated[FirstItem, {"x": 1}],
+                id="unhashable_annotated",
+            ),
+            pytest.param(
+                dict[U, T],
+                [(str,), (FirstItem,)],
+                dict[str, FirstItem],
+                id="two_type_parameters",
+            ),
+            pytest.param(
+                dict[str, T],
+                [(FirstItem,)],
+                dict[str, FirstItem],
+                id="partly_filled",
+            ),
+            pytest.param(
+                list[T],
+                [(FirstItem, SecondItem)],
+                list[FirstItem | SecondItem],
+                id="two_values",
+            ),
+            pytest.param(
+                list[T],
+                [()],
+                list[Never],
+                id="no_values",
+            ),
+            pytest.param(
+                list[T],
+                [(None,)],
+                list[None],
+                id="none_value",
+            ),
+            pytest.param(
+                list[T | None],
+                [(None,)],
+                list[NoneType],
+                id="none_value_inside_union_becomes_none_type",
+            ),
+            pytest.param(
+                list[GenericForm[T]],
+                [(FirstItem,)],
+                list[GenericForm[FirstItem]],
+                id="generic_form_inside",
+            ),
+            pytest.param(
+                list[GenericForm],
+                [(FirstItem,)],
+                list[GenericForm[FirstItem]],
+                id="generic_form_without_brackets_inside",
+            ),
+            pytest.param(
+                list[OneParameterAlias[T]],
+                [(FirstItem,)],
+                list[OneParameterAlias[FirstItem]],
+                id="type_alias_inside",
+            ),
+        ],
+    )
+    def test_returns_type_that_is_not_pydantic_class_for_parsed_values(
+        self, parse_arg, entry, parsed, expected
+    ):
+        parse_arg.side_effect = parsed
+        assert _fill_generic_form(entry, {}, frozenset()) == expected
+
+
+class TestHoldsPlaceholder:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            pytest.param(PLACEHOLDER, True, id="placeholder"),
+            pytest.param(PLACEHOLDER | FirstSuccess, True, id="first_in_union"),
+            pytest.param(FirstSuccess | PLACEHOLDER, True, id="last_in_union"),
+            pytest.param(dict[str, list[PLACEHOLDER]], True, id="inside_list_inside_dict"),
+            pytest.param(Annotated[PLACEHOLDER, {"x": 1}], True, id="inside_unhashable_annotated"),
+            pytest.param(OneParameterAlias[PLACEHOLDER], True, id="in_brackets_of_type_alias"),
+            pytest.param(OptionalFieldForm[PLACEHOLDER], True, id="inside_generic_form"),
+            pytest.param(
+                TwoParameterForm[FirstItem, PLACEHOLDER], True, id="second_in_generic_form"
+            ),
+            pytest.param(
+                list[OptionalFieldForm[list[PLACEHOLDER]]],
+                True,
+                id="inside_generic_form_between_lists",
+            ),
+            pytest.param(None, False, id="none"),
+            pytest.param("PydanticRecursiveRef", False, id="string"),
+            pytest.param(FirstSuccess, False, id="form"),
+            pytest.param(PydanticRecursiveRef, False, id="form_with_same_name_as_placeholder"),
+            pytest.param(GenericForm, False, id="generic_form_without_brackets"),
+            pytest.param(OptionalFieldForm[list[FirstItem]], False, id="filled_generic_form"),
+            pytest.param(FirstSuccess | list[SecondSuccess], False, id="union_of_form_and_list"),
+            pytest.param(PlaceholderAlias, False, id="type_alias_of_placeholder"),
+            pytest.param(FORM_INSIDE_ITSELF, False, id="form_filled_with_alias_that_names_itself"),
+        ],
+    )
+    def test_returns_whether_type_holds_placeholder(self, value, expected):
+        assert _holds_placeholder(value) is expected
 
 
 class TestParseAlias:
@@ -1012,6 +1139,10 @@ class TestParseArg:
             side_effect=lambda entry, param_map, already_seen: entry,
         )
 
+    @pytest.fixture(autouse=True)
+    def holds_placeholder(self, mocker):
+        return mocker.patch("call_contract.forms.read._holds_placeholder", return_value=False)
+
     @pytest.fixture
     def parse_alias(self, mocker):
         return mocker.patch("call_contract.forms.read._parse_alias", return_value=(FirstSuccess,))
@@ -1181,6 +1312,17 @@ class TestParseArg:
     ):
         with pytest.raises(ContractError, match=message):
             _parse_arg(type_parameter, param_map, already_seen)
+
+    def test_calls_holds_placeholder_on_default(self, holds_placeholder, fill_generic_form):
+        _parse_arg(D, {})
+        holds_placeholder.assert_called_once_with(FirstSuccess)
+
+    @pytest.mark.doc_example
+    def test_raises_contract_error_when_default_holds_placeholder(self, holds_placeholder):
+        """pydantic leaves one where it met the loop first, so already_seen never shows it."""
+        holds_placeholder.return_value = True
+        with pytest.raises(ContractError, match="type parameter D leads back to itself"):
+            _parse_arg(D, {})
 
     @pytest.mark.parametrize(
         ("type_parameter", "param_map", "already_seen", "expected"),

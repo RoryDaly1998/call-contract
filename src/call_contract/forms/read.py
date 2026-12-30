@@ -8,6 +8,15 @@ from ..exceptions import ContractError
 from .models import RequestForm
 
 
+class _TypeHolder[T](BaseModel):
+    """A temporary wrapper that lets pydantic fill in the type parameters inside a type.
+
+    pydantic only fills type parameters in its own classes, and list[T] is not one. So list[T]
+    is put in as _TypeHolder[list[T]], pydantic fills it to give _TypeHolder[list[Issue]], and
+    list[Issue] is taken back out.
+    """
+
+
 def get_forms(
     request_class: type[RequestForm[Any, Any]],
 ) -> tuple[tuple[object, ...], tuple[object, ...]]:
@@ -65,12 +74,12 @@ def _fill_generic_form(
     param_map: Mapping[TypeVar, tuple[object, ...]],
     already_seen: frozenset[TypeVar | TypeAliasType],
 ) -> object:
-    """Return a generic form with the type parameters left inside it filled in.
+    """Return a generic form, or other type in brackets, with its type parameters filled in.
 
-    SearchResults[T], with T holding Issue in param_map, gives SearchResults[Issue]. Each
-    type parameter is filled by _parse_arg. Several forms become a union, and no forms become
-    Never, which pydantic rejects if the form cannot use it. An entry that is not a pydantic
-    class, is BaseModel itself, or has no type parameters left, is returned unchanged.
+    SearchResults[T], with T holding Issue in param_map, gives SearchResults[Issue], and
+    list[T] gives list[Issue]. Each type parameter is filled by _parse_arg. Several forms become
+    a union, and no forms become Never, which pydantic rejects if the form cannot use it. An
+    entry with no type parameters left to fill, such as a plain class, is returned unchanged.
 
     The result is rebuilt from the form's original class with every argument, so a partly
     filled form such as Pair[Issue, T] gives the same class as writing Pair[Issue, User].
@@ -81,11 +90,19 @@ def _fill_generic_form(
     filled as None gives Page[None]. One nested inside another type is left as pydantic built
     it, so Page[list[T | None]] gives Page[list[NoneType]].
     """
+    # Check if the entry is a non-pydantic, generic type and so needs to be wrapped.
+    needs_wrapping = get_origin(entry) is not None
+    entry_to_fill = _TypeHolder.__class_getitem__(cast(Any, entry)) if needs_wrapping else entry
+
     # Returns objects without pydantic generic metadata which can't hold type parameters.
-    if not isinstance(entry, type) or entry is BaseModel or not issubclass(entry, BaseModel):
+    if (
+        not isinstance(entry_to_fill, type)
+        or entry_to_fill is BaseModel
+        or not issubclass(entry_to_fill, BaseModel)
+    ):
         return entry
 
-    parameters = entry.__pydantic_generic_metadata__["parameters"]
+    parameters = entry_to_fill.__pydantic_generic_metadata__["parameters"]
 
     if not parameters:
         return entry
@@ -110,12 +127,12 @@ def _fill_generic_form(
             filled_params.append(Union[parsed_arg])  # noqa: UP007
 
     # The class with no brackets, such as Pair. Its origin is None if it has no brackets already.
-    generic_class = entry.__pydantic_generic_metadata__["origin"] or entry
+    generic_class = entry_to_fill.__pydantic_generic_metadata__["origin"] or entry_to_fill
 
-    # Filling entry directly works out every argument, but gives a new class when entry was
+    # Filling entry_to_fill directly works out every argument, but gives a new class when it was
     # partly filled. pydantic's types also allow a PydanticRecursiveRef, which it returns only
     # while still building this same class, so the cast is safe here.
-    filled_entry = cast(type[BaseModel], entry[tuple(filled_params)])
+    filled_entry = cast(type[BaseModel], entry_to_fill[tuple(filled_params)])
 
     # Every argument, such as (Issue, User) for Pair[Issue, T] with T filled as User. A union
     # turns None into NoneType, which pydantic builds a different class for, so it is changed
@@ -125,7 +142,27 @@ def _fill_generic_form(
         for arg in filled_entry.__pydantic_generic_metadata__["args"]
     )
 
-    return generic_class[all_args]
+    # If entry was wrapped, take it back out of _TypeHolder, as list[Issue]. If not, put the
+    # filled arguments back in the form's brackets, as Pair[Issue, User].
+    return all_args[0] if needs_wrapping else generic_class[all_args]
+
+
+def _holds_placeholder(value: object) -> bool:
+    """Return True if the value contains pydantic's placeholder for a recursive loop.
+
+    pydantic puts one in a type parameter's default that leads back to itself, such as
+    [T = SearchResults[T]]. It can be at any depth, as in list[SearchResults[T]].
+    """
+    # The placeholder's class is private to pydantic, so it is recognised by name.
+    if type(value).__name__ == "PydanticRecursiveRef":
+        return True
+
+    # Fetches what's in a type's brackets, from metadata for a pydantic class or get_args if not.
+    metadata = getattr(value, "__pydantic_generic_metadata__", None)
+    args = metadata["args"] if metadata else get_args(value)
+
+    # Search through every layer.
+    return any(_holds_placeholder(arg) for arg in args)
 
 
 def _parse_alias(
@@ -188,7 +225,7 @@ def _parse_arg(
     A type parameter takes the forms param_map holds for it, or else its default, which is
     filled in the same way. A type parameter with neither raises ContractError. A type alias
     is passed to _parse_alias, which gives the forms it stands for. Any other entry is passed
-    to _fill_generic_form, which fills the type parameters inside generic forms.
+    to _fill_generic_form, which fills the type parameters inside its brackets.
 
     already_seen holds the type aliases and the type parameter defaults being followed on this
     path, so one that leads back to itself raises ContractError instead of looping forever.
@@ -201,8 +238,9 @@ def _parse_arg(
                 # The layer below filled this type parameter, so use its forms.
                 parsed_arg += param_map[entry]
             elif entry.has_default():
-                if entry in already_seen:
-                    # If a default is seen twice then the code loops and so is recursive.
+                if entry in already_seen or _holds_placeholder(entry.__default__):
+                    # A default seen twice is a loop. pydantic can reach the loop first, and
+                    # leaves a placeholder in the default where it stopped.
                     raise ContractError(
                         f"The default of type parameter {entry.__name__} leads back to itself, "
                         "so it can never be filled. Fill it in with square brackets, or give it "

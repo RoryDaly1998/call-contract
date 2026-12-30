@@ -78,6 +78,19 @@ class FormWithInheritedParameter(GenericForm):
     pass
 
 
+### HELPERS FOR TestHoldsPlaceholder ###
+
+
+type PlaceholderAlias = PLACEHOLDER
+
+
+class LoopingDefaultRequestForm[T = GenericForm[T]](RequestForm[GenericForm[T]]):
+    pass
+
+
+PLACEHOLDER = LoopingDefaultRequestForm.__pydantic_generic_metadata__["parameters"][0].__default__
+
+
 ### HELPERS FOR TestParseAlias ###
 
 

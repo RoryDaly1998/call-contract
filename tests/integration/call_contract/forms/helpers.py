@@ -17,6 +17,7 @@ from tests.helpers import (
     OneParameterAlias,
     OptionalFieldForm,
     PlainClass,
+    PydanticRecursiveRef,
     SecondError,
     SecondItem,
     SecondSharedError,
@@ -83,6 +84,14 @@ class GenericFormRequestForm[T](RequestForm[GenericForm[T], SharedError]):
 
 
 class ListItemRequestForm[T](RequestForm[GenericForm[list[T]]]):
+    pass
+
+
+class ListValueRequestForm[T](GenericFormRequestForm[list[T]]):
+    pass
+
+
+class LoopInsideFormRequestForm[T = GenericForm[T]](RequestForm[GenericForm[T]]):
     pass
 
 
@@ -223,6 +232,10 @@ class OuterDefaultsRequestForm[
     S: SuccessForm = SecondSuccess,
     E: ErrorForm = SharedError,
 ](AllDefaultsRequestForm[S, E]):
+    pass
+
+
+class PlaceholderNameDefaultRequestForm[S: SuccessForm = PydanticRecursiveRef](RequestForm[S]):
     pass
 
 
@@ -376,6 +389,18 @@ class ItemInUnionRequestForm[T](RequestForm[GenericForm[T | SecondItem]]):
     pass
 
 
+class ListDefaultRequestForm[A = FirstItem, B = list[A]](RequestForm[GenericForm[B]]):
+    pass
+
+
+class NestedValueRequestForm[T](GenericFormRequestForm[dict[str, list[OptionalFieldForm[T]]]]):
+    pass
+
+
+class OuterListValueRequestForm[T](ListValueRequestForm[list[T]]):
+    pass
+
+
 class PassThroughRequestForm[S: SuccessForm](RequestForm[S]):
     pass
 
@@ -523,6 +548,7 @@ type DefaultedGenericFormAlias = DefaultedGenericForm
 type FormDefaultAlias[I = FirstItem, A = GenericForm[I]] = A | SecondSuccess
 type GenericErrorFormAlias[I] = GenericErrorForm[I] | SharedError
 type ItemsAlias = FirstItem | SecondItem
+type ListAlias[I] = list[I]
 type NoneAlias[I] = I | None
 type NoneUnionFormAlias[I] = OptionalFieldForm[I | None]
 type PartlyFilledFormAlias[A, B] = ThreeParameterForm[B, FirstItem, A]
@@ -545,7 +571,15 @@ class AliasInFormInAliasValueRequestForm[T](RequestForm[SuccessAlias[GenericForm
     pass
 
 
+class AliasInListValueRequestForm[T](GenericFormRequestForm[list[ItemAlias[T]]]):
+    pass
+
+
 class AliasInTwoParameterFormRequestForm[T](RequestForm[TwoParameterForm[ItemsAlias, T]]):
+    pass
+
+
+class AliasOfListValueRequestForm[T](GenericFormRequestForm[ListAlias[T]]):
     pass
 
 
@@ -581,6 +615,10 @@ type UnhashableAlias = list[Annotated[FirstError, {"x": 1}]]
 type WrittenOutAlias = GenericForm[WrittenOutAlias]
 
 
+class AnnotatedParameterRequestForm[E](RequestForm[FirstSuccess, Annotated[E, {"x": 1}]]):
+    pass
+
+
 class GenericModelRequestForm[T](RequestForm[GenericModel[T]]):
     pass
 
@@ -601,9 +639,6 @@ class UnhashableDefaultRequestForm[E: ErrorForm = Annotated[FirstError, {"x": 1}
     RequestForm[FirstSuccess, E]
 ):
     pass
-
-
-(LIST_PARAMETER,) = ListOfParameterRequestForm.__pydantic_generic_metadata__["parameters"]
 
 
 ### HELPERS FOR TestGetFormsErrors ###
@@ -636,6 +671,32 @@ class GenericFormLoopRequestForm[S: SuccessForm = GenericForm[S]](RequestForm[S]
 
 
 class LeadsIntoLoopRequestForm[P: SuccessForm = P, S: SuccessForm = P](RequestForm[S]):
+    pass
+
+
+class LoopInsideAliasBracketsRequestForm[T = SuccessAlias[GenericForm[T]]](
+    RequestForm[GenericForm[T]]
+):
+    pass
+
+
+class LoopInsideListRequestForm[T = dict[str, list[GenericForm[T]]]](RequestForm[GenericForm[T]]):
+    pass
+
+
+class LoopInsideOtherFormRequestForm[T = TwoParameterForm[FirstItem, GenericForm[T]]](
+    RequestForm[GenericForm[T]]
+):
+    pass
+
+
+class LoopInsideTwoFormsRequestForm[A = GenericForm[B], B = GenericForm[A]](
+    RequestForm[GenericForm[A]]
+):
+    pass
+
+
+class LoopInsideUnionRequestForm[T = GenericForm[T] | FirstSuccess](RequestForm[GenericForm[T]]):
     pass
 
 
@@ -679,6 +740,10 @@ class UnfilledThenLoopRequestForm[S: SuccessForm, E: ErrorForm = E](RequestForm[
 
 class UnionLoopRequestForm[S: SuccessForm = S | FirstSuccess](RequestForm[S]):
     pass
+
+
+def define_request_form_with_looping_default_inside_list():
+    class LoopRequestForm[T = GenericForm[list[T]]](RequestForm[GenericForm[list[T]]]): ...
 
 
 def define_request_form_with_looping_field():
