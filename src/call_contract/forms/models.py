@@ -3,18 +3,35 @@ from typing import TYPE_CHECKING, ClassVar, Never
 from pydantic import BaseModel, ConfigDict
 
 if TYPE_CHECKING:
+    from httpx2 import Response
+
     from ..contract import Contract
 
 
-class SuccessForm(BaseModel):
-    """Base class for a response that means the call worked.
+class _ResponseForm(BaseModel):
+    """Base class for SuccessForm and ErrorForm, holding what every response form shares."""
 
-    Subclass it for each success response a call can get, and list the subclass in the
-    request's RequestForm[...]. Its fields decide whether a response matches it.
-    """
+    @property
+    def raw_response(self) -> Response:
+        """The httpx2 response this form was matched from.
+
+        The client stores it in the form's __dict__ after matching. It is not a pydantic field,
+        so it is left out when the form is printed, dumped or compared.
+
+        Raises AttributeError if the form was not matched from a response, such as one built by
+        hand in a test.
+        """
+        try:
+            return self.__dict__["_raw_response"]
+        except KeyError:
+            raise AttributeError(
+                f"This {type(self).__name__} was not built from a response, so it has no "
+                "raw_response. To get a form with one in a test, make the call through "
+                "httpx2.MockTransport."
+            ) from None
 
 
-class ErrorForm(BaseModel):
+class ErrorForm(_ResponseForm):
     """Base class for a response that means the call failed.
 
     Subclass it for each error an API can return, and list the subclass in the request's
@@ -42,3 +59,11 @@ class RequestForm[S: SuccessForm, E: ErrorForm = Never](BaseModel):
     )
 
     _contract: ClassVar[type[Contract]]
+
+
+class SuccessForm(_ResponseForm):
+    """Base class for a response that means the call worked.
+
+    Subclass it for each success response a call can get, and list the subclass in the
+    request's RequestForm[...]. Its fields decide whether a response matches it.
+    """

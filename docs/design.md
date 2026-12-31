@@ -525,6 +525,14 @@ for page in range(1, 4):
 - **The contents of a field can still change.** `frozen` stops a field being replaced, but not a change inside it, such as `request.tags.append(5)` or an edit to a nested shape. These changes are not checked.
 - **We recommend not using `model_copy(update=...)` to change a request.** pydantic does not check the values given to `update`, so an invalid one would be sent. Building a new request checks them.
 - **A validator cannot assign to a field.** A `@model_validator(mode="after")` that sets `self.per_page` fails on a read-only form. Use a `@field_validator` that returns the new value, or turn the setting off (checked on pydantic 2.14.4).
+- **Success and error forms are not read-only by default.** To make one read-only, set `frozen` in its body, not on the class statement. `class NotFound(ErrorForm, frozen=True)` works when it runs, but pyright and mypy reject it, because `ErrorForm` itself is not read-only. All three type checkers accept this (checked on pydantic 2.14.4, pyright 1.1.414, mypy 2.5.0 and ty 1.4.0):
+
+  ```python
+  class NotFound(ErrorForm):
+      model_config = ConfigDict(frozen=True)
+
+      message: str
+  ```
 
 ## 6. Responses
 
