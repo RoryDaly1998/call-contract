@@ -1355,7 +1355,7 @@ The results are listed on the request, not the contract, because type checkers c
 
 Exceptions cannot carry a static type in an `except` clause, so `CallFailed.error` is typed as any error form or `None` (`None` on an `UnexpectedResponse`). If you want the checker to make your code handle every error form, we recommend `try_call`.
 
-People using call-contract will check their code with whichever static type checker they prefer, so the library's types are tested against the three most common: pyright (which also powers VS Code's Pylance extension), mypy and ty. The tests use `assert_type` to confirm that each checker infers the return types above. The project's own code is checked with ty day to day. A prototype of this design passed all three checkers (2026-12-14, pydantic 2.14).
+People using call-contract will check their code with whichever static type checker they prefer, so the library's types are tested against the three most common: pyright (which also powers VS Code's Pylance extension), mypy and ty. The tests use `assert_type` to confirm that each checker infers the return types above. The library's own code is checked with ty only, because pyright and mypy do not report errors inside an installed library. A prototype of this design passed all three checkers (2026-12-14, pydantic 2.14).
 
 ## 12. Dependencies and layout
 

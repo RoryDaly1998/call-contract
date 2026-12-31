@@ -1,4 +1,4 @@
-from typing import Any, ClassVar
+from typing import Any
 
 from .exceptions import ContractError
 from .forms import RequestForm
@@ -15,20 +15,12 @@ class Contract:
     a call itself, so it needs no Request.
     """
 
-    # Declare types for typecheckers.
-    _success_forms: ClassVar[tuple[object, ...]]
-    _error_forms: ClassVar[tuple[object, ...]]
-
     def __init_subclass__(cls, base: bool = False) -> None:
         """Check each contract when its class is defined, link its Request and read its forms.
 
         The link lets the client find the contract from a request alone. A class marked
         base=True is skipped. The mark is not inherited, so the contracts below it are still
         checked and linked.
-
-        A contract that inherits its Request is given its own copy, a subclass of the inherited
-        one. Without it, both contracts would share one Request, which can only link to one of
-        them.
 
         The forms are read once here, so a broken list of them is found when the contract is
         defined, not on its first call.
@@ -41,24 +33,37 @@ class Contract:
         if base:
             return
 
-        if (
-            not hasattr(cls, "Request")
-            or not isinstance(cls.Request, type)
-            or not issubclass(cls.Request, RequestForm)
-        ):
-            raise ContractError(
-                f"{cls.__name__} must have a Request class that subclasses RequestForm. Define it "
-                "inside the contract, such as class Request(RequestForm[Ok])."
-            )
-
-        if "Request" not in vars(cls):
-            parent: Any = cls.Request
-
-            class Request(parent):
-                """A contract's own copy of its inherited Request."""
-
-            cls.Request = Request
-
+        cls.Request = _get_request(cls)
         cls.Request._contract = cls
 
         cls._success_forms, cls._error_forms = get_forms(cls.Request)
+
+
+def _get_request(contract: type[Contract]) -> type[RequestForm[Any, Any]]:
+    """Return the Request that belongs to a contract, after checking that it is a RequestForm.
+
+    A contract that defines its own Request gets that one back. One that inherits its Request
+    gets a new copy, a subclass of the inherited one. Without it, both contracts would share one
+    Request, which can only link to one of them. The contract itself is not changed.
+
+    Raises ContractError if there is no Request, or if it is not a subclass of RequestForm.
+    """
+    if (
+        not hasattr(contract, "Request")
+        or not isinstance(contract.Request, type)
+        or not issubclass(contract.Request, RequestForm)
+    ):
+        raise ContractError(
+            f"{contract.__name__} must have a Request class that subclasses RequestForm. Define it "
+            "inside the contract, such as class Request(RequestForm[Ok])."
+        )
+
+    if "Request" not in vars(contract):
+        parent: Any = contract.Request
+
+        class Request(parent):
+            """A contract's own copy of its inherited Request."""
+
+        return Request
+
+    return contract.Request

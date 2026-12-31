@@ -1,6 +1,6 @@
 # call-contract
 
-**Status:** building v0. **Last updated:** 2026-12-30.
+**Status:** building v0. **Last updated:** 2026-12-31.
 
 call-contract is a Python library that describes an external API call as one class, its contract: the request it sends, the success response it expects, and every error the API can return, including errors inside a 200 response.
 
@@ -16,7 +16,8 @@ call-contract is a Python library that describes an external API call as one cla
 - **Don't change the design on your own.** Raise it with the user first. An agreed change updates both docs together, following the `documentation-writing` skill.
 - **Use httpx2, not httpx.** httpx2 is Pydantic's continuation of httpx, with a new import name. The only runtime dependencies are pydantic v2 and httpx2.
 - **Write for Python 3.15.** The supported floor is lowered later, so don't lower it while building.
-- **Public types must work in pyright, mypy and ty.** The project itself is checked with ty, but users run all three.
+- **Check the library's own code with ty only.** Don't change code in `src/` to satisfy pyright or mypy, because neither reports errors inside an installed library.
+- **Code that users write must pass pyright, mypy and ty.** This covers contracts, requests, forms and the results of calls. After changing a class or function that users subclass or call, check an example contract with all three. ty alone can miss a problem: with `frozen=True` on `RequestForm`'s class line it reported nothing, but pyright and mypy rejected every ordinary request.
 - **Follow these skills:** `python-coding-standards` for code, `python-test-writing-and-refactoring` for tests and `documentation-writing` for docs.
 - **Keep [tests/review_history/history.json](tests/review_history/history.json) up to date.** It records when each test class was last reviewed. Update it yourself, following [review_doc.md](tests/review_history/review_doc.md), when a test review finishes, when its changes are committed, when the user skips a changed class, and when a test class is added, renamed or deleted.
 - **Run tools through uv,** such as `uv run pytest` and `uv run ty check`.
