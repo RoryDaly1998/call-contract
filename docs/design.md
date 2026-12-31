@@ -1,6 +1,6 @@
 # call-contract design
 
-**Status:** design agreed, v0 being built. **Last updated:** 2026-12-30.
+**Status:** design agreed, v0 being built. **Last updated:** 2026-12-31.
 
 Decisions, with the alternatives considered, are recorded in [decisions_log.md](decisions_log.md).
 
@@ -1069,6 +1069,7 @@ Four other places could show a secret:
 - **A request field that fails validation.** By default, pydantic's `ValidationError` prints the values that were passed in. A secret passed as a plain string has not become a `SecretStr` yet, so it would be printed unmasked, even when the mistake is in another field: if a required field is missing, pydantic prints every value that was passed (checked on pydantic 2.14.4).
   - **Request forms hide these values by default** ([decision 55](decisions_log.md)). `RequestForm` sets pydantic's `hide_input_in_errors=True`, so the printed error names each field and what was wrong with it, but not the value. To show values while debugging, turn it off for a form: `class Request(RequestForm[Ok], hide_input_in_errors=False)`.
   - **The setting covers only the printed error.** The list returned by the error's `errors()` method still holds the values. If your code logs that list, we recommend calling `errors(include_input=False)`, which leaves them out.
+  - **Changing a field of a read-only request still prints the new value.** `request.token = "abc"` raises pydantic's `Instance is frozen` error (§5.5), which shows `abc` whatever this setting is (checked on pydantic 2.14.4). Assigning a `SecretStr` avoids this: `request.token = SecretStr("abc")` prints `'**********'`. Typing the field as `SecretStr` is not enough, because pydantic never converts the string it rejects. The library leaves this error as it is, because the line fails every time it runs, so the mistake is normally found during development.
   - **A secret with a format check** needs pydantic's generic `Secret` type, since `SecretStr` does not accept `pattern`: `Annotated[SecretStr, Field(pattern=...)]` raises `TypeError` on every request built, valid or not. Write `Secret[Annotated[str, StringConstraints(pattern=r"^Bearer ")]]` instead, which checks the format and masks the value like `SecretStr`. A malformed but real token then fails the check and appears in the error's `errors()` list, and so does one that fails a length constraint such as `Field(min_length=20)`, which `SecretStr` does accept.
   - **In general, we recommend not adding format or length checks to secrets.** A plain `SecretStr` is simpler, and a malformed token is still rejected by the API it is sent to.
 - **A field kept by `extra="allow"`.** Fields a form does not name have no type, so they cannot be marked secret, and they are shown when the form is printed, including in `CallFailed`'s message (§10.3.1). We recommend naming any field that may hold a secret in the form, typed `SecretStr`.
@@ -1255,7 +1256,7 @@ The checks stop at contracts that cannot work. Forms that work but match too muc
 
 ### 10.2 Errors when building a request
 
-A request form is a pydantic model, so building one with a missing or invalid field raises pydantic's `ValidationError`, and nothing is sent (§4.3). call-contract does not wrap it. The printed error leaves out the rejected values, because they can be secrets, but its `errors()` list still holds them (§8.1). Assigning to a field of a request that is already built raises `ValidationError` too, because requests are read-only by default (§5.5).
+A request form is a pydantic model, so building one with a missing or invalid field raises pydantic's `ValidationError`, and nothing is sent (§4.3). call-contract does not wrap it. The printed error leaves out the rejected values, because they can be secrets, but its `errors()` list still holds them (§8.1). Assigning to a field of a request that is already built raises `ValidationError` too, because requests are read-only by default (§5.5). That error does print the new value, unless it is a `SecretStr` (§8.1).
 
 ### 10.3 Errors when calling
 

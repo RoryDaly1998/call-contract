@@ -22,12 +22,19 @@ class ErrorForm(BaseModel):
     """
 
 
-class RequestForm[S: SuccessForm, E: ErrorForm = Never](BaseModel):
+class RequestForm[S: SuccessForm, E: ErrorForm = Never](
+    BaseModel, extra="forbid", frozen=True, hide_input_in_errors=True, validate_by_name=True
+):
     """Base class for the request a call sends.
 
     Subclass it as RequestForm[success forms, error forms]. Its fields are what the call
     sends, and its type parameters name the forms the response can match. The error forms
     can be left out.
+
+    By default a request rejects fields it does not name, cannot be changed once it is built,
+    leaves rejected values out of printed validation errors, and accepts a field's Python name
+    as well as its alias. Set the pydantic setting on the subclass to change one, such as
+    class Request(RequestForm[Ok], frozen=False).
     """
 
     _contract: ClassVar[type[Contract]]

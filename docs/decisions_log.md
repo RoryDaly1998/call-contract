@@ -1,6 +1,6 @@
 # call-contract decisions log
 
-**Last updated:** 2026-12-30.
+**Last updated:** 2026-12-31.
 
 Why call-contract is designed the way [design.md](design.md) describes. Each entry records a decision as it now stands, and is updated in place if it changes. Entries are grouped by topic, so numbers are not in order. A new decision takes the next number.
 
@@ -102,4 +102,4 @@ Why call-contract is designed the way [design.md](design.md) describes. Each ent
 |---|---|---|---|
 | 7 | No credentials or authentication schemes. The httpx2 client supplies credentials, and the contract does not check headers the httpx2 client adds | Built-in auth helpers; a contract model checking the httpx2 client's headers | Every API authenticates differently, and secrets do not belong in static contract classes. A contract that must check a token declares it as a header field (decision 26) |
 | 23 | call-contract never decides which values are secret. Only fields the author types `SecretStr` are masked | A built-in list of secret header names, enforced or converted automatically; masking those headers in `UnexpectedResponse` messages | One rule is simpler than a list, and a list would never be complete while suggesting it was. Automatic conversion would make a field's type differ from its annotation. Unexpected responses are covered by decision 15 |
-| 55 | Request forms leave rejected values out of printed validation errors: `RequestForm` sets pydantic's `hide_input_in_errors=True`, and a form can turn it off | Recommending the setting to authors of forms with secrets; pydantic's default, which prints them | One missing field makes pydantic print every value passed, plain-string secrets included (checked on pydantic 2.14.4). A forgotten setting would leak a secret into logs that cannot be taken back, while a hidden value is easy to look up, as in decision 15 |
+| 55 | Request forms leave rejected values out of printed validation errors: `RequestForm` sets pydantic's `hide_input_in_errors=True`, and a form can turn it off | Recommending the setting to authors of forms with secrets; pydantic's default, which prints them; also hiding the value when a field of a read-only request is changed | One missing field makes pydantic print every value passed, plain-string secrets included (checked on pydantic 2.14.4). A forgotten setting would leak a secret into logs that cannot be taken back, while a hidden value is easy to look up, as in decision 15. The setting does not cover the error for changing a read-only request, which prints the new value unless it is a `SecretStr` (checked on pydantic 2.14.4). Hiding it would mean rebuilding pydantic's error in the library, for a mistake that fails every time and so is normally found during development |
