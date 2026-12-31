@@ -1,7 +1,7 @@
-from typing import Any
+from typing import Any, cast
 
 from .exceptions import ContractError
-from .forms import RequestForm
+from .forms import ErrorForm, RequestForm, SuccessForm
 from .forms.read import get_forms
 
 
@@ -39,7 +39,12 @@ class Contract:
 
         _check_bases(cls)
 
-        cls._success_forms, cls._error_forms = get_forms(cls.Request)
+        success_forms, error_forms = get_forms(cls.Request)
+
+        # TODO: Check that success_forms holds only SuccessForm classes and error_forms only
+        # ErrorForm classes. If the check returns them with those types, the casts can go.
+        cls._success_forms = cast(tuple[type[SuccessForm], ...], success_forms)
+        cls._error_forms = cast(tuple[type[ErrorForm], ...], error_forms)
 
 
 def _check_bases(contract: type[Contract]) -> None:

@@ -1389,12 +1389,12 @@ src/call_contract/
   contract.py        # Contract: definition checks, linking a request to its contract
   forms/
     __init__.py      # re-exports RequestForm, SuccessForm and ErrorForm
+    match.py         # find_matching_form: the order of §7, reading the body and choosing the form; never imports httpx2
     models.py        # RequestForm, SuccessForm and ErrorForm
     read.py          # get_forms: reading a request's success and error forms back from RequestForm[...]
   default_errors.py  # StatusError and the default error forms
   markers.py         # Status, Header, Path, Query, Body and AnyItem
   null.py            # Null and NULL
-  matching.py        # the order of §7: reading the body and choosing the form; never imports httpx2
   client.py          # Client: build the HTTP request, send it, hand the response to matching, return or raise
   exceptions.py      # ContractError, CallFailed, UnexpectedResponse
 tests/
