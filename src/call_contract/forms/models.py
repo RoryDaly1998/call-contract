@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING, ClassVar, Never
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 if TYPE_CHECKING:
     from ..contract import Contract
@@ -22,9 +22,7 @@ class ErrorForm(BaseModel):
     """
 
 
-class RequestForm[S: SuccessForm, E: ErrorForm = Never](
-    BaseModel, extra="forbid", frozen=True, hide_input_in_errors=True, validate_by_name=True
-):
+class RequestForm[S: SuccessForm, E: ErrorForm = Never](BaseModel):
     """Base class for the request a call sends.
 
     Subclass it as RequestForm[success forms, error forms]. Its fields are what the call
@@ -36,5 +34,11 @@ class RequestForm[S: SuccessForm, E: ErrorForm = Never](
     as well as its alias. Set the pydantic setting on the subclass to change one, such as
     class Request(RequestForm[Ok], frozen=False).
     """
+
+    # Not set on the class line, because pyright and mypy would then reject every subclass that
+    # does not repeat frozen=True.
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, hide_input_in_errors=True, validate_by_name=True
+    )
 
     _contract: ClassVar[type[Contract]]
