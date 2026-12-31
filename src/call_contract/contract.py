@@ -26,7 +26,8 @@ class Contract:
         defined, not on its first call.
 
         Raises ContractError if the contract has no Request, if its Request is not a subclass of
-        RequestForm, or if get_forms cannot read the Request's forms.
+        RequestForm or has more than one request base, or if get_forms cannot read the Request's
+        forms.
         """
         super().__init_subclass__()
 
@@ -36,7 +37,30 @@ class Contract:
         cls.Request = _get_request(cls)
         cls.Request._contract = cls
 
+        _check_bases(cls)
+
         cls._success_forms, cls._error_forms = get_forms(cls.Request)
+
+
+def _check_bases(contract: type[Contract]) -> None:
+    """Check that no class the request is built on has more than one request base.
+
+    A request base is RequestForm or a subclass of it. Each class is checked separately, so a
+    base can be built on another base. Other bases, such as mixins, are not counted.
+
+    Python allows two request bases side by side, but only one base's forms would be read and
+    the rest would be lost. Raises ContractError instead, naming the class and its bases.
+    """
+    for cls in contract.Request.__mro__:
+        request_bases = [base for base in cls.__bases__ if issubclass(base, RequestForm)]
+
+        if len(request_bases) > 1:
+            names = " and ".join(base.__name__ for base in request_bases)
+            raise ContractError(
+                f"{contract.__name__} has a request with more than one request base: "
+                f"{cls.__name__} subclasses {names}. Subclass only one of them, and list any "
+                "other error forms you need in its square brackets."
+            )
 
 
 def _get_request(contract: type[Contract]) -> type[RequestForm[Any, Any]]:
